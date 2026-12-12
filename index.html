@@ -115,7 +115,7 @@
   <div class="card"><div class="top"><span>Difficulty (enemy strength)</span><b id="diffV">100%</b></div><div class="seg" id="diffSeg"></div><small>Scales the enemy's income and the size of its attack waves, and your score. Applies to the next game.</small></div>
   <div class="card"><div class="top"><span>Map size</span><b id="sizeV"></b></div><div class="seg" id="sizeSeg"></div><small>A bigger map is a longer way to the enemy. Applies to the next game.</small></div>
   <div class="card"><div class="top"><label for="nameIn">Name</label></div><input id="nameIn" type="text" maxlength="12" value="Settler" autocomplete="off" autocapitalize="words" spellcheck="false"><small>Shown on the leaderboard and in replay codes (letters and digits).</small></div>
-  <div class="card"><div class="top"><span>Replay</span></div><button class="mini" id="rLoadBtn">Load replay</button><div id="rLoad" style="display:none"><textarea id="rCode" placeholder="Paste a replay code (CS2.&hellip;)" autocomplete="off" spellcheck="false"></textarea><div id="err"></div><div class="cardbtns"><button class="mini" id="rGo">Watch</button></div></div></div>
+  <div class="card"><div class="top"><span>Replay</span></div><button class="mini" id="rLoadBtn">Load replay</button><div id="rLoad" style="display:none"><textarea id="rCode" placeholder="Paste a replay code (CS3.&hellip;)" autocomplete="off" spellcheck="false"></textarea><div id="err"></div><div class="cardbtns"><button class="mini" id="rGo">Watch</button></div></div></div>
   <div class="card"><div class="top"><span>New game</span></div><button class="mini" id="restart">Restart now</button><small>Abandons the running game (it is not scored). The running game is saved on this device, so you can close the app and come back.</small></div>
   <div class="card"><div class="top"><span>Device info</span></div><button class="mini" id="infoBtn">Show</button><div id="info" style="display:none"></div><small>For bug reports: screenshot this if the layout looks wrong.</small></div>
   <button class="go" id="resume">Resume game</button>
@@ -207,7 +207,7 @@
   // ---------- leaderboard ----------
   let board = []; const BOARD_MAX = 20;
   try { const raw = JSON.parse(localStorage.getItem('settlers-board') || '[]'); board = Array.isArray(raw) ? raw.filter(r => r && typeof r.score === 'number' && typeof r.id === 'number') : [];
-    for (const r of board) if (r.code && !/^CS2\./.test(r.code)) r.code = null; } catch (e) { board = []; }
+    for (const r of board) if (r.code && !/^CS3\./.test(r.code)) r.code = null; } catch (e) { board = []; }
   const trimBoard = () => { if (board.length > BOARD_MAX) board = board.sort((a, b) => b.score - a.score).slice(0, BOARD_MAX); };
   trimBoard();
   const saveBoard = () => { try { localStorage.setItem('settlers-board', JSON.stringify(board)); } catch (e) {} };
@@ -291,6 +291,7 @@
   }
 
   // ---------- game / replay ----------
+  let spd = 1, spdT = 0, spdN = 0;
   let g, rep = null, liveG = null, acc = 0, sel = null, mode = null, last = 0, rallyFor = null;
   function start() {
     g = S.newGame({ difficulty, size: mapSize }); acc = 0; sel = null; mode = null; rallyFor = null; clearSave(); mmKey = -1;
@@ -332,7 +333,7 @@
   const toasts = [], toastEl = document.getElementById('toast');
   function flash(t, dur, cls) { toasts.push({ t, left: dur || 2.4, cls: cls || '' }); if (toasts.length > 4) toasts.shift(); renderToasts(); }
   function renderToasts() { toastEl.innerHTML = toasts.map(x => '<div class="' + x.cls + '">' + esc(x.t) + '</div>').join(''); }
-  const ERR = { res: 'Not enough resources', busy: 'Already recruiting a group', cap: 'The army is at its limit (60)', recent: 'Under fire: wait a few seconds', blocked: 'Cannot build here', far: 'Too far from your buildings', enemy: 'Too close to the enemy', edge: 'Too close to the map edge', none: 'Not possible', over: 'The game is over' };
+  const ERR = { res: 'Not enough resources', busy: 'Already recruiting a squad', recent: 'Under fire: wait a few seconds', blocked: 'Cannot build here', far: 'Too far from your buildings', enemy: 'Too close to the enemy', edge: 'Too close to the map edge', none: 'Not possible', over: 'The game is over' };
   function errText(e, k) {
     if (e === 'nores') { return k === 'timber' ? 'Needs trees within 9 tiles' : k === 'hunter' ? 'Needs a wood (6+ trees together) within 9 tiles' : 'Needs rock within 7 tiles'; }
     return ERR[e] || 'Not possible';
@@ -342,7 +343,7 @@
       const e = g.ev.shift();
       if (e.k === 'wave') flash(e.strong ? 'STRONG enemy wave (' + e.size + ' soldiers) is on its way!' : 'Enemy attack wave ' + e.n + ': ' + e.size + ' soldiers are coming', 5, 'bad');
       else if (e.k === 'lost') { flash('A building was destroyed', 3, 'bad'); }
-      else if (e.k === 'group') flash('Group ' + e.n + ' is ready', 2.5, 'good');
+      else if (e.k === 'squad') flash('A squad is ready', 2.5, 'good');
       else if (e.k === 'built') flash('Building finished', 1.6, 'good');
     }
   }
@@ -375,7 +376,7 @@
   }
   cv.addEventListener('pointerup', ev => endPtr(ev, false));
   cv.addEventListener('pointercancel', ev => endPtr(ev, true));
-  cv.addEventListener('contextmenu', ev => { ev.preventDefault(); if (sel && sel.t === 's' && !rep) { const w = toWorld(ev.clientX, ev.clientY); cmdMove(w[0], w[1]); } });
+  cv.addEventListener('contextmenu', ev => { ev.preventDefault(); if (sel && (sel.t === 's' || sel.t === 'q') && !rep) { const w = toWorld(ev.clientX, ev.clientY); cmdMove(w[0], w[1]); } });
   cv.addEventListener('wheel', ev => { ev.preventDefault(); const r = cv.getBoundingClientRect(); setZoom(T * (ev.deltaY < 0 ? 1.15 : 1 / 1.15), ev.clientX - r.left, ev.clientY - r.top); }, { passive: false });
   const keys = {};
   window.addEventListener('keydown', ev => {
@@ -383,6 +384,7 @@
     keys[ev.key.toLowerCase()] = true;
     if (ev.key === 'Escape') { mode = null; sel = null; rallyFor = null; renderPanel(true); }
     const n = +ev.key; if (n >= 1 && n <= 5 && !rep && g && !g.over && !paused) { mode = null; rallyFor = null; sel = { t: 's', n: n - 1 }; renderPanel(true); }
+    if (ev.key === '6' && !rep && g && !g.over && !paused) { mode = null; rallyFor = null; selFree(); }
   });
   window.addEventListener('keyup', ev => { keys[ev.key.toLowerCase()] = false; });
   function keyPan(dt) {
@@ -401,8 +403,8 @@
   // what was tapped
   function ownBuildingAt(x, y) { for (const b of g.bl) if (!b.dead && b.o === 0 && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return b; return null; }
   function anyBuildingAt(x, y) { for (const b of g.bl) if (!b.dead && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return b; return null; }
-  function ownSoldierAt(x, y) {
-    let best = null, bd = 0.9 * 0.9;
+  function ownSoldierAt(x, y) {          // a squad: the nearest one within 1.1 tiles of its center
+    let best = null, bd = 1.1 * 1.1;
     for (const u of g.un) { if (u.o !== 0 || UT[u.k].civ || u.hp <= 0) continue; const dx = u.x - x, dy = u.y - y, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = u; } }
     return best;
   }
@@ -424,23 +426,28 @@
       renderPanel(true); return;
     }
     const sd = ownSoldierAt(w[0], w[1]);
-    if (sel && sel.t === 's') {
-      if (sd) {            // a tap on one of your soldiers adds it to / takes it out of the selected group (slots 1-4), or picks its group
-        if (sel.n < 4) { S.act(g, { a: 'g', s: sel.n, id: sd.id }); renderPanel(true); } else if (sd.sl) { sel = { t: 's', n: sd.sl - 1 }; renderPanel(true); }
-        return;
+    if (sel && (sel.t === 's' || sel.t === 'q')) {
+      if (sd) {            // a tap on one of your squads: in a group it adds it to / takes it out of that group, in a hand-picked selection it adds / removes it
+        if (sel.t === 's' && sel.n < 4) S.act(g, { a: 'g', s: sel.n, id: sd.id });
+        else if (sel.t === 'q') { const i = sel.ids.indexOf(sd.id); if (i >= 0) sel.ids.splice(i, 1); else sel.ids.push(sd.id); if (!sel.ids.length) sel = null; }
+        else sel = { t: 'q', ids: [sd.id] };
+        renderPanel(true); return;
       }
       const ob = ownBuildingAt(x, y);
       if (ob) { sel = { t: 'b', id: ob.id }; renderPanel(true); return; }
       cmdMove(w[0], w[1]); return;
     }
-    if (sd) { sel = { t: 's', n: sd.sl ? sd.sl - 1 : 4 }; renderPanel(true); return; }
+    if (sd) { sel = { t: 'q', ids: [sd.id] }; renderPanel(true); return; }
     const b = ownBuildingAt(x, y); if (b) { sel = { t: 'b', id: b.id }; renderPanel(true); return; }
     sel = null; renderPanel(true);
   }
+  const selIds = () => !sel ? [] : sel.t === 'q' ? S.squadIds(g, sel.ids) : sel.t === 's' ? S.slotIds(g, sel.n) : [];
+  function selFree() { const ids = g.un.filter(u => u.o === 0 && u.hp > 0 && !UT[u.k].civ && !u.sl).map(u => u.id); sel = ids.length ? { t: 'q', ids } : null; if (!ids.length) flash('Every squad is in a group', 1.6); renderPanel(true); }
   function cmdMove(wx, wy) {
-    if (!sel || sel.t !== 's' || g.over || paused) return;
-    const e = S.act(g, { a: 'm', s: sel.n, x: Math.floor(wx), y: Math.floor(wy) });
-    if (e) { flash(sel.n < 4 ? 'No soldiers in this group yet: tap soldiers to add them' : 'You have no soldiers', 2, 'bad'); return; }
+    if (!sel || (sel.t !== 's' && sel.t !== 'q') || g.over || paused) return;
+    const x = Math.floor(wx), y = Math.floor(wy);
+    const e = sel.t === 'q' ? S.act(g, { a: 'n', ids: S.squadIds(g, sel.ids), x, y }) : S.act(g, { a: 'm', s: sel.n, x, y });
+    if (e) { flash(sel.t === 's' && sel.n < 4 ? 'No squads in this group yet: tap a squad, then use Save as group' : 'No squads to command', 2, 'bad'); return; }
     mark = { x: Math.floor(wx) + 0.5, y: Math.floor(wy) + 0.5, t: 1.2 };
   }
   let mark = null;
@@ -476,16 +483,16 @@
   const scale = (c, n) => [c[0] * n, c[1] * n, c[2] * n, c[3] * n];
   function btn(html, cls, fn) { const b = document.createElement('button'); b.className = 'btn ' + (cls || ''); b.innerHTML = html; b.onclick = fn; return b; }
   function chip(html, cls, fn) { const b = document.createElement('button'); b.className = 'chip ' + (cls || ''); b.innerHTML = html; b.onclick = fn; return b; }
-  const gName = ids => { let s = 0, a = 0, k = 0; for (const id of ids) { const u = g.ent.get(id); if (u) { if (u.k === 's') s++; else if (u.k === 'a') a++; else k++; } } return [s ? s + (s === 1 ? ' sword' : ' swords') : '', a ? a + (a === 1 ? ' archer' : ' archers') : '', k ? k + (k === 1 ? ' knight' : ' knights') : ''].filter(Boolean).join(', ') || 'empty'; };
+  const gName = ids => { let s = 0, a = 0, k = 0, f = 0; for (const id of ids) { const u = g.ent.get(id); if (u) { f += S.figs(u); if (u.k === 's') s++; else if (u.k === 'a') a++; else k++; } } const p = [s ? s + (s === 1 ? ' sword squad' : ' sword squads') : '', a ? a + (a === 1 ? ' archer squad' : ' archer squads') : '', k ? k + (k === 1 ? ' knight squad' : ' knight squads') : ''].filter(Boolean); return p.length ? p.join(', ') + ' &middot; ' + f + ' soldiers' : 'empty'; };
   let panelSig = '';
   const bAffordSig = b => { let s = ''; const d = BT[b.k]; if (d.train) s += S.canAfford(g, scale(UT[d.train].cost, S.GSIZE)) ? 'r' : '-'; if (b.lv < S.MAXLV) s += S.canAfford(g, S.upCost(b)) ? 'u' : '-'; if (b.hp < b.mhp) s += S.canAfford(g, S.repairCost(b)) ? 'e' : '-'; return s; };
   function structSig() {
     if (!g) return '';
-    let s = (mode ? 'P' + mode.k + mode.x + ',' + mode.y + mode.err : '') + (rallyFor ? 'R' + rallyFor : '') + (sel ? sel.t + (sel.id || sel.n) : '') + '|';
+    let s = (mode ? 'P' + mode.k + mode.x + ',' + mode.y + mode.err : '') + (rallyFor ? 'R' + rallyFor : '') + (sel ? sel.t + (sel.id || sel.n || '') + (sel.t === 'q' ? ':' + sel.ids.join('.') : '') : '') + '|';
     for (const k of S.BORDER) { s += S.canAfford(g, BT[k].cost) ? '1' : '0'; }
     for (let i = 0; i < 4; i++) s += '|' + S.slotIds(g, i).length;
     if (sel && sel.t === 'b') { const b = g.ent.get(sel.id); if (b) s += '#' + b.out + ',' + b.todo + ',' + b.mode + ',' + b.done + ',' + b.lv + ',' + Math.ceil(b.hp / 20) + ',' + b.crew.length + ',' + (g.tick - b.ht < 150 ? 'h' : '') + bAffordSig(b); }
-    if (sel && sel.t === 's') s += '#' + S.slotIds(g, sel.n).length;
+    if (sel && (sel.t === 's' || sel.t === 'q')) s += '#' + selIds().map(id => id + ':' + S.figs(g.ent.get(id)) + (g.ent.get(id).sl || '')).join(',');
     s += '~' + g.milN[0];
     return s;
   }
@@ -495,6 +502,8 @@
       const n = S.slotIds(g, i).length, on = sel && sel.t === 's' && sel.n === i;
       row.appendChild(chip('<b>' + (i < 4 ? i + 1 : 'All') + '</b>' + (n || '&ndash;'), (on ? 'on ' : '') + (n ? '' : 'empty'), () => { mode = null; rallyFor = null; sel = on ? null : { t: 's', n: i }; renderPanel(true); }));
     }
+    const nf = g.un.reduce((c, u) => c + (u.o === 0 && u.hp > 0 && !UT[u.k].civ && !u.sl ? 1 : 0), 0);
+    row.appendChild(chip('<b>Free</b>' + (nf || '&ndash;'), (nf ? '' : 'empty'), () => { mode = null; rallyFor = null; selFree(); }));
     return row;
   }
   function renderPanel(force) {
@@ -504,12 +513,12 @@
     panel.innerHTML = '';
     if (mode) return panelPlace();
     if (sel && sel.t === 'b') { const b = g.ent.get(sel.id); if (b && !b.dead) return panelBuilding(b); sel = null; }
-    if (sel && sel.t === 's') return panelSlot(sel.n);
-    const h = document.createElement('div'); h.className = 'ttl'; h.innerHTML = '<span>Build</span><small>Army ' + g.milN[0] + '/' + S.ARMY_CAP + ' &middot; tap a building to select it</small>'; panel.appendChild(h);
+    if (sel && (sel.t === 's' || sel.t === 'q')) return panelSquads();
+    const h = document.createElement('div'); h.className = 'ttl'; h.innerHTML = '<span>Build</span><small>Army ' + g.milN[0] + ' soldiers &middot; tap a building to select it</small>'; panel.appendChild(h);
     const row = document.createElement('div'); row.className = 'scroll';
     S.BORDER.forEach((k, i) => { const d = BT[k]; const b = btn('<b>' + d.name + '</b><span class="c">' + costHtml(d.cost) + '</span>', S.canAfford(g, d.cost) ? '' : 'poor', () => beginPlace(k)); row.appendChild(b); });
     panel.appendChild(row); row.scrollLeft = scl;
-    const gh = document.createElement('div'); gh.className = 'ttl'; gh.innerHTML = '<span>Soldiers</span><small>4 groups and All &middot; tap one, then the map</small>'; panel.appendChild(gh);
+    const gh = document.createElement('div'); gh.className = 'ttl'; gh.innerHTML = '<span>Squads</span><small>tap a squad, a group or All, then the map</small>'; panel.appendChild(gh);
     panel.appendChild(slotRow());
   }
   function panelPlace() {
@@ -535,14 +544,14 @@
     const t = document.createElement('div'); t.className = 'hint'; let st = d.info;
     if (b.done && d.prod != null) { st += ' Stock ' + b.out + '/' + d.cap + ' ' + S.RNAME[b.ot].toLowerCase() + '.'; if (!storageReach(b.cx, b.cy)) st += ' <b style="color:#fbbf24">No storage in reach!</b>'; else if (b.out >= d.cap) st += ' <b style="color:#fbbf24">Full: waiting for a carrier.</b>'; }
     if (b.done && d.job === 'hunt' && !S.resNear(g, b)) st += ' <b style="color:#fbbf24">No wood in reach: nothing to hunt.</b>';
-    if (b.done && d.train) st += b.todo > 0 ? ' Recruiting: ' + b.todo + ' of ' + S.GSIZE + ' to go' + (b.slot ? ' (for group ' + b.slot + ')' : ' (no free group slot: use All)') + '.' : ' Rally point ' + (b.rx >= 0 ? 'set' : 'below the building') + '.';
+    if (b.done && d.train) st += b.todo > 0 ? ' Recruiting a squad: ' + Math.round((1 - b.q / b.qt) * 100) + '% (' + Math.ceil(b.q / S.TPS) + ' s to go).' : ' Rally point ' + (b.rx >= 0 ? 'set' : 'below the building') + '. New squads are in no group.';
     if (rallyFor === b.id) st = '<b style="color:#86efac">Tap the map to set the rally point.</b>';
     t.innerHTML = st; panel.appendChild(t);
     const row = document.createElement('div'); row.className = 'scroll';
     if (b.done && d.train) {
       const uk = d.train, c = scale(UT[uk].cost, S.GSIZE);
-      if (b.todo > 0) row.appendChild(btn('<b>Cancel recruiting</b><span class="c">back: ' + costHtml(scale(UT[b.kq].cost, b.todo), false) + '</span>', 'red', () => doAct({ a: 'x', id: b.id })));
-      else row.appendChild(btn('<b>Recruit ' + S.GSIZE + ' ' + UT[uk].name.toLowerCase() + 's</b><span class="c">' + costHtml(c) + '</span>', S.canAfford(g, c) ? 'go' : 'poor', () => doAct({ a: 't', id: b.id })));
+      if (b.todo > 0) row.appendChild(btn('<b>Cancel recruiting</b><span class="c">back: ' + costHtml(scale(UT[b.kq].cost, S.GSIZE), false) + '</span>', 'red', () => doAct({ a: 'x', id: b.id })));
+      else row.appendChild(btn('<b>Recruit a squad of ' + S.GSIZE + ' ' + UT[uk].name.toLowerCase().replace(' squad', '') + 's</b><span class="c">' + costHtml(c) + '</span>', S.canAfford(g, c) ? 'go' : 'poor', () => doAct({ a: 't', id: b.id })));
       row.appendChild(btn('<b>' + (rallyFor === b.id ? 'Cancel rally' : 'Rally point') + '</b><small>where new soldiers go</small>', rallyFor === b.id ? 'act' : '', () => { rallyFor = rallyFor === b.id ? null : b.id; renderPanel(true); }));
     }
     if (b.done && b.k === 'miner') row.appendChild(btn('<b>Mining: ' + (b.mode ? 'ore' : 'stone') + '</b><small>tap to switch</small>', '', () => doAct({ a: 'o', id: b.id })));
@@ -554,15 +563,19 @@
     row.appendChild(btn('<b>Back</b>', '', () => { sel = null; rallyFor = null; renderPanel(true); }));
     panel.appendChild(row);
   }
-  function panelSlot(n) {
-    const ids = S.slotIds(g, n);
-    const h = document.createElement('div'); h.className = 'ttl'; h.innerHTML = '<span>' + (n < 4 ? 'Group ' + (n + 1) : 'All soldiers') + '</span><small>' + gName(ids) + '</small>'; panel.appendChild(h);
+  function panelSquads() {
+    const ids = selIds(), q = sel.t === 'q', n = q ? -1 : sel.n;
+    const h = document.createElement('div'); h.className = 'ttl'; h.innerHTML = '<span>' + (q ? (ids.length === 1 ? 'Squad' : ids.length + ' squads') : n < 4 ? 'Group ' + (n + 1) : 'All squads') + '</span><small>' + gName(ids) + '</small>'; panel.appendChild(h);
     panel.appendChild(slotRow());
     const t = document.createElement('div'); t.className = 'hint';
-    t.textContent = n < 4 ? 'Tap the map to send the group there; they fight whatever they meet. Tap a soldier to add it to this group or take it out. Recruited groups fill the first empty slot.' : 'Tap the map to send every soldier there. Tap a soldier to pick its group.'; panel.appendChild(t);
+    t.textContent = q ? 'Tap the map to send them there. Tap more squads to add them or take them out. Save them as a group to find them again.' : n < 4 ? 'Tap the map to send the group there. Tap a squad to add it to this group or take it out.' : 'Tap the map to send every squad there. Tap a squad to select it on its own.'; panel.appendChild(t);
     const row = document.createElement('div'); row.className = 'scroll';
+    if (q || n === 4) {
+      for (let i = 0; i < 4; i++) row.appendChild(btn('<b>Save as group ' + (i + 1) + '</b><small>' + (S.slotIds(g, i).length ? 'replaces ' + S.slotIds(g, i).length + ' squads' : 'empty now') + '</small>', ids.length ? '' : 'poor', () => { if (!ids.length) return; S.act(g, { a: 'G', s: i, ids }); sel = { t: 's', n: i }; renderPanel(true); }));
+      if (q) row.appendChild(btn('<b>No group</b><small>take them out</small>', ids.some(id => g.ent.get(id).sl) ? '' : 'poor', () => { S.act(g, { a: 'G', s: -1, ids }); renderPanel(true); }));
+    }
     row.appendChild(btn('<b>Show</b><small>center the map</small>', ids.length ? '' : 'poor', () => { let x = 0, y = 0, c = 0; for (const id of ids) { const u = g.ent.get(id); if (u) { x += u.x; y += u.y; c++; } } if (c) centerOn(x / c, y / c); }));
-    if (n < 4) row.appendChild(btn('<b>Empty group</b><small>soldiers stay in All</small>', ids.length ? 'red' : 'poor', () => doAct({ a: 'c', s: n })));
+    if (!q && n < 4) row.appendChild(btn('<b>Empty group</b><small>squads stay in All</small>', ids.length ? 'red' : 'poor', () => doAct({ a: 'c', s: n })));
     row.appendChild(btn('<b>Deselect</b>', '', () => { sel = null; renderPanel(true); }));
     panel.appendChild(row);
   }
@@ -636,10 +649,35 @@
       const cap = BT[b.k].cap; for (let i = 0; i < Math.min(b.out, cap); i++) { ctx.fillStyle = RCOL[b.ot]; ctx.fillRect(px + 2 + i * Math.min(T * 0.22, (w - 4) / cap), py + h - T * 0.2, Math.min(T * 0.18, (w - 4) / cap - 1), T * 0.16); }
       if (b.out >= cap) { ctx.fillStyle = '#fbbf24'; ctx.font = 'bold ' + Math.round(T * 0.3) + 'px system-ui'; ctx.fillText('FULL', px + w / 2, py + h + T * 0.32); }
     }
-    if (b.done && b.o === 0 && BT[b.k].train && b.todo > 0) { ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.round(T * 0.3) + 'px system-ui'; ctx.fillText('recruiting ' + (S.GSIZE - b.todo) + '/' + S.GSIZE, px + w / 2, py + h + T * 0.32); }
+    if (b.done && b.o === 0 && BT[b.k].train && b.todo > 0) { ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.round(T * 0.3) + 'px system-ui'; ctx.fillText('squad ' + Math.round((1 - b.q / b.qt) * 100) + '%', px + w / 2, py + h + T * 0.32); }
+    if (b.done && b.k === 'miner') {         // what the miner digs, seen from above: a grey disc with a rock (stone) or a gold disc with nuggets (ore)
+      const mx = px + w / 2, my = py + h * 0.33, mr = Math.max(9, T * 0.4), ore = !!b.mode;
+      ctx.fillStyle = ore ? '#e0a526' : '#8b95a1'; ctx.beginPath(); ctx.arc(mx, my, mr, 0, 6.3); ctx.fill(); ctx.strokeStyle = '#10151c'; ctx.lineWidth = 2; ctx.stroke();
+      if (!ore) { ctx.fillStyle = '#eef1f5'; ctx.beginPath(); ctx.moveTo(mx - mr * 0.6, my + mr * 0.45); ctx.lineTo(mx - mr * 0.4, my - mr * 0.25); ctx.lineTo(mx + mr * 0.05, my - mr * 0.6); ctx.lineTo(mx + mr * 0.6, my - mr * 0.1); ctx.lineTo(mx + mr * 0.5, my + mr * 0.45); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#5b6470'; ctx.beginPath(); ctx.moveTo(mx + mr * 0.05, my - mr * 0.6); ctx.lineTo(mx + mr * 0.6, my - mr * 0.1); ctx.lineTo(mx + mr * 0.5, my + mr * 0.45); ctx.lineTo(mx + mr * 0.1, my + mr * 0.05); ctx.closePath(); ctx.fill(); }
+      else { ctx.fillStyle = '#fff6c9'; for (const q of [[-0.34, 0.2, 0.3], [0.32, 0.3, 0.26], [0, -0.3, 0.32]]) { ctx.beginPath(); ctx.moveTo(mx + q[0] * mr, my + (q[1] - q[2]) * mr); ctx.lineTo(mx + (q[0] + q[2]) * mr, my + q[1] * mr); ctx.lineTo(mx + q[0] * mr, my + (q[1] + q[2]) * mr); ctx.lineTo(mx + (q[0] - q[2]) * mr, my + q[1] * mr); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#7a5410'; ctx.lineWidth = 1; ctx.stroke(); } }
+    }
     if (b.done && b.lv > 1) { ctx.fillStyle = 'rgba(8,12,18,.85)'; ctx.beginPath(); ctx.arc(px + T * 0.3, py + T * 0.3, T * 0.27, 0, 6.3); ctx.fill(); ctx.fillStyle = '#fbbf24'; ctx.font = 'bold ' + Math.round(T * 0.32) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(b.lv, px + T * 0.3, py + T * 0.32); }
   }
+  // squads: one figure per fifth of the hit points, kept in a formation (fewer figures stand closer together)
+  const FORM = [null, [[0, 0]], [[-0.3, 0], [0.3, 0]], [[0, -0.32], [-0.34, 0.24], [0.34, 0.24]], [[-0.3, -0.26], [0.3, -0.26], [-0.3, 0.26], [0.3, 0.26]], [[0, 0], [-0.42, -0.34], [0.42, -0.34], [-0.42, 0.34], [0.42, 0.34]]];
+  function drawFigure(u, x, y, r, col) {
+    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y + r * 0.8, r, r * 0.45, 0, 0, 6.3); ctx.fill();
+    ctx.fillStyle = col; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.3); ctx.fill(); ctx.stroke();
+    if (T < 14) return;
+    if (u.k === 's' || u.k === 'k') { ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = Math.max(1.2, T * 0.05); ctx.beginPath(); ctx.moveTo(x + r * 0.5, y + r * 0.7); ctx.lineTo(x + r * 1.5, y - r * 0.9); ctx.stroke(); if (u.k === 'k') { ctx.fillStyle = '#d1d5db'; ctx.fillRect(x - r * 0.5, y - r * 0.9, r, r * 0.5); } }
+    else if (u.k === 'a') { ctx.strokeStyle = '#7c4a1d'; ctx.lineWidth = Math.max(1.2, T * 0.05); ctx.beginPath(); ctx.arc(x + r * 0.9, y, r * 0.9, -1.2, 1.2); ctx.stroke(); }
+  }
+  function drawSquad(u, selected) {
+    const cx = sx(u.x), cy = sy(u.y), n = S.figs(u), r = Math.max(2.5, T * (u.k === 'k' ? 0.2 : 0.17)), col = u.o === 0 ? BLUE : RED, f = FORM[n], sp = T * 1.05;
+    if (selected) { ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(cx, cy + T * 0.08, T * 0.72, T * 0.55, 0, 0, 6.3); ctx.stroke(); }
+    else if (u.o === 0 && u.sl) { ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(cx, cy + T * 0.08, T * 0.7, T * 0.52, 0, 0, 6.3); ctx.stroke(); }
+    const ord = f.map((q, i) => [q[1], q[0], i]).sort((a, b) => a[0] - b[0]);
+    for (const [fy, fx] of ord) drawFigure(u, cx + fx * sp * 0.78, cy + fy * sp * 0.78, r, col);
+    if (u.o === 0 && u.sl && T >= 12) { ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.max(9, Math.round(T * 0.34)) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineWidth = 3; ctx.strokeText(u.sl, cx, cy - T * 0.78); ctx.fillText(u.sl, cx, cy - T * 0.78); }
+    if (u.hp < u.mhp) { const w = T * 0.9; ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(cx - w / 2, cy + T * 0.62, w, 3.5); ctx.fillStyle = u.hp / u.mhp > 0.4 ? '#4ade80' : '#f87171'; ctx.fillRect(cx - w / 2, cy + T * 0.62, w * u.hp / u.mhp, 3.5); }
+  }
   function drawUnit(u, selected) {
+    if (!UT[u.k].civ) return drawSquad(u, selected);
     const x = sx(u.x), y = sy(u.y), r = Math.max(3, T * (u.k === 'k' ? 0.34 : 0.28)), civ = UT[u.k].civ;
     const col = u.o === 0 ? (civ ? '#9cc4ff' : BLUE) : (civ ? '#ffb4b4' : RED);
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y + r * 0.8, r, r * 0.45, 0, 0, 6.3); ctx.fill();
@@ -675,7 +713,7 @@
     const bs = g.bl.filter(b => !b.dead && vis(b.cx, b.cy, 3)).sort((a, b) => a.y - b.y);
     for (const b of bs) drawBuilding(b, false);
     if (selB) { ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.5; ctx.strokeRect(sx(selB.x) - 2, sy(selB.y) - 2, selB.w * T + 4, selB.h * T + 4); }
-    const selIn = new Set(sel && sel.t === 's' ? S.slotIds(g, sel.n) : []);
+    const selIn = new Set(selIds());
     const us = g.un.filter(u => u.hp > 0 && vis(u.x, u.y, 2)).sort((a, b) => a.y - b.y);
     for (const u of us) drawUnit(u, selIn.has(u.id));
     for (const f of g.fx) { ctx.strokeStyle = f.o === 0 ? '#bfdbfe' : '#fecaca'; ctx.lineWidth = 1.5; ctx.globalAlpha = f.t / 7; ctx.beginPath(); ctx.moveTo(sx(f.x1), sy(f.y1)); ctx.lineTo(sx(f.x2), sy(f.y2)); ctx.stroke(); ctx.globalAlpha = 1; }
@@ -712,7 +750,7 @@
     if (!g) return;
     const wave = g.ai.nextWave - g.tick, raiders = g.un.reduce((n, u) => n + (u.o === 1 && u.raid && u.hp > 0 ? 1 : 0), 0);
     let h = ''; for (let i = 0; i < 4; i++) h += '<span title="' + S.RNAME[i] + '"><i style="background:' + RCOL[i] + '"></i>' + Math.floor(g.res[i]) + '</span>';
-    const t = '<b>' + fmt(S.secs(g)) + '</b><br>' + (raiders ? '<span class="hot">Attack: ' + raiders + '</span>' : (wave > 0 && wave < 36000 * 30 ? 'Wave in ' + fmt(wave / S.TPS) : 'Wave due')) + '';
+    const t = '<b>' + fmt(S.secs(g)) + '</b>' + (spd < 0.93 && !rep ? ' <span class="hot">' + Math.round(spd * 100) + '%</span>' : '') + '<br>' + (raiders ? '<span class="hot">Attack: ' + raiders + '</span>' : (wave > 0 && wave < 36000 * 30 ? 'Wave in ' + fmt(wave / S.TPS) : 'Wave due')) + '';
     const sig = h + t; if (sig === hudSig) return; hudSig = sig; resEl.innerHTML = h; tmEl.innerHTML = t;
   }
 
@@ -729,14 +767,17 @@
     if (g && !paused) {
       if (rep) {
         if (rep.playing) {
-          acc += dt * rep.speed; let n = 0;
-          while (acc >= S.DT && n++ < 300) { acc -= S.DT; if (!S.replayTick(rep.r)) { rep.playing = false; break; } }
+          acc += dt * rep.speed; let n = 0; const t0 = performance.now();
+          while (acc >= S.DT && n++ < 300) { acc -= S.DT; if (!S.replayTick(rep.r)) { rep.playing = false; break; } if (performance.now() - t0 > 12) break; }
+          if (acc > 0.5) acc = 0.5;
           updReplayUi(); handleEvents();
         }
       } else if (!g.over) {
-        acc += dt; let n = 0;
-        while (acc >= S.DT && n++ < 12) { acc -= S.DT; S.tick(g); if (g.over) break; }
-        if (acc > 0.5) acc = 0;
+        // the game never freezes the screen: ticks run for at most ~12 ms per frame; with a huge army the game just runs slower
+        acc += dt; let n = 0; const t0 = performance.now();
+        while (acc >= S.DT && n < 12) { acc -= S.DT; S.tick(g); n++; if (g.over || performance.now() - t0 > 12) break; }
+        if (acc > 0.3) acc = 0.3;
+        spdT += dt; spdN += n; if (spdT >= 2) { spd = spdN * S.DT / spdT; spdT = spdN = 0; }
         if (g.tick % 300 === 0) saveGame();
         handleEvents();
         if (g.over) { sel = null; mode = null; rallyFor = null; renderPanel(true); showEnd(); }
@@ -754,7 +795,7 @@
   centerOn(g.tcs[0].cx, g.tcs[0].cy); renderPanel(true);
   const sv = readSave();
   document.getElementById('msgT').textContent = 'Conquering Settlers';
-  document.getElementById('msgP').textContent = 'Build up a settlement on a random map: woodcutters, foresters, hunters and miners deliver to the town center through carriers from storage houses. Recruit soldier groups, upgrade and repair your buildings, defend against the enemy village\'s attack waves (it plays the same economy), then march out and destroy its town center. Drag to scroll, pinch or +/- to zoom, the minimap jumps around.';
+  document.getElementById('msgP').textContent = 'Build up a settlement on a random map: woodcutters, foresters, hunters and miners deliver to the town center through carriers from storage houses. Recruit squads of five soldiers, upgrade and repair your buildings, defend against the enemy village\'s attack waves (it plays the same economy), then march out and destroy its town center. Drag to scroll, pinch or +/- to zoom, the minimap jumps around.';
   document.getElementById('score').innerHTML = '';
   document.getElementById('board').innerHTML = '';
   document.getElementById('again').textContent = 'New game';

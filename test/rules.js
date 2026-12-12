@@ -2,6 +2,7 @@
 const S = require('../sim.js');
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL: ' + m); } };
+const canon = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(q => [q, x[q]])) : x);
 const run = (g, secs) => { for (let i = 0; i < secs * S.TPS && !g.over; i++) S.tick(g); };
 const my = (g, k) => g.bl.filter(b => !b.dead && b.o === 0 && b.k === k);
 function spot(g, k, o, near) {          // nearest valid place to a point (default: own town center)
@@ -18,7 +19,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
 
 // --- maps ---
 {
-  let bad = 0, noRes = 0, t0 = Date.now(), big = 0;
+  let bad = 0, noRes = 0, t0 = Date.now(), big = 0, rockN = 0, rockW = 0;
   for (const size of ['small', 'normal', 'large']) for (let seed = 1; seed <= 20; seed++) {
     const g = S.newGame({ seed, size }), N = g.N;
     if (N !== S.SIZES[size]) bad++;
@@ -35,7 +36,13 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
     // the map is deterministic
     const g2 = S.newGame({ seed, size }); if (S.hash(g) !== S.hash(g2) || g.ter.join('') !== g2.ter.join('')) bad++;
     if (size === 'large') big = N;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {            // mountains and lakes rarely touch
+      const t = g.ter[y * N + x]; if (t !== S.ROCK && t !== S.ORE) continue; rockN++;
+      let near = false; for (let dy = -2; dy <= 2 && !near; dy++) for (let dx = -2; dx <= 2; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < N && yy < N && g.ter[yy * N + xx] === S.WATER) { near = true; break; } }
+      if (near) rockW++;
+    }
   }
+  ok(rockN > 1000 && rockW / rockN < 0.03, 'rock almost never lies within 2 tiles of water (' + (rockW / rockN * 100).toFixed(1) + '% of ' + rockN + ' rock tiles)');
   ok(S.SIZES.small === 72 && S.SIZES.normal === 96 && S.SIZES.large === 128 && big === 128, 'map sizes are 72, 96 and 128');
   ok(bad === 0, 'maps connected and deterministic (' + bad + ' bad)');
   ok(noRes === 0, 'every start has woods, rock and ore nearby (' + noRes + ' bad)');
@@ -147,50 +154,77 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   S.act(g, { a: 'o', id: m.id }); ok(m.mode === 1 && m.ot === 3, 'miner switches to ore'); ok(S.resNear(g, m) > 0, 'there is ore within reach of this miner'); const o0 = g.res[3]; run(g, 200);
   ok(g.res[3] > o0, 'miner brings ore (' + o0 + ' -> ' + g.res[3] + ')');
 }
-// --- military: recruiting a group, slots, rally point, repair, upgrades ---
+// --- military: squads, groups, rally point ---
 {
   const g = S.newGame({ seed: 11 }); rich(g); g.ai.nextWave = 1e9;
   const b = build(g, 'barracks'); done(g, b);
   const r0 = g.res.slice(); run(g, 5);
   ok(g.milN[0] === 0 && b.todo === 0 && g.res[1] === r0[1], 'nothing is recruited on its own');
-  ok(!S.act(g, { a: 't', id: b.id }), 'recruit a group');
-  ok(r0[1] - g.res[1] === 50 && r0[3] - g.res[3] === 30, 'a group of 5 swordsmen is paid at once: 50 food, 30 ore (' + (r0[1] - g.res[1]) + ', ' + (r0[3] - g.res[3]) + ')');
-  ok(S.act(g, { a: 't', id: b.id }) === 'busy', 'only one group at a time per building');
-  run(g, 10); ok(g.milN[0] === 1, 'a swordsman every 9 s (' + g.milN[0] + ' after 10 s)');
-  run(g, 40);
-  ok(g.milN[0] === 5 && b.todo === 0, 'the whole group is trained after about 45 s (' + g.milN[0] + ')');
-  const sol = g.un.filter(u => u.o === 0 && u.k === 's');
-  ok(g.slots[0].length === 5 && sol.every(u => u.sl === 1), 'the new group takes the first empty slot');
-  ok(!S.act(g, { a: 't', id: b.id }), 'recruit a second group'); run(g, 50);
-  ok(g.slots[1].length === 5 && g.slots[0].length === 5, 'the second group takes slot 2');
-  ok(S.slotIds(g, 4).length === 10, 'slot 5 is all soldiers (' + S.slotIds(g, 4).length + ')');
+  ok(!S.act(g, { a: 't', id: b.id }), 'recruit a squad');
+  ok(r0[1] - g.res[1] === 50 && r0[3] - g.res[3] === 30, 'a squad of 5 swordsmen is paid at once: 50 food, 30 ore (' + (r0[1] - g.res[1]) + ', ' + (r0[3] - g.res[3]) + ')');
+  ok(S.act(g, { a: 't', id: b.id }) === 'busy', 'only one squad at a time per building');
+  run(g, 40); ok(g.milN[0] === 0 && b.todo === 1, 'nothing yet after 40 s');
+  run(g, 8);
+  const sq = g.un.filter(u => u.o === 0 && u.k === 's');
+  ok(sq.length === 1 && b.todo === 0 && g.milN[0] === 5, 'one squad of 5 comes out after about 45 s (' + sq.length + ' squads, ' + g.milN[0] + ' soldiers)');
+  const u0 = sq[0];
+  ok(u0.hp === 350 && u0.mhp === 350 && S.figs(u0) === 5, 'a squad has 5 times the hit points of a swordsman and shows 5 figures');
+  ok(u0.sl === 0 && g.slots.every(a => a.length === 0), 'a new squad is in no group');
+  ok(S.slotIds(g, 4).length === 1, 'slot 5 (All) is every squad (' + S.slotIds(g, 4).length + ')');
+  // figures shrink with the hit points, damage shrinks with the figures, kills count per figure
+  u0.hp = 280; ok(S.figs(u0) === 4, '280 of 350 hit points: 4 figures'); u0.hp = 70.5; ok(S.figs(u0) === 2, '70.5 hit points: 2 figures'); u0.hp = 70; ok(S.figs(u0) === 1, '70 hit points: 1 figure'); u0.hp = 350;
+  { const gd = S.newGame({ seed: 3 }); const sw = S.addUnit(gd, 0, 's', 20, 20), en = S.addUnit(gd, 1, 's', 21, 20);
+    gd.ai.nextWave = 1e9; sw.hp = 140; en.hp = 350; en.mhp = 350;                                   // 2 figures hit a full squad
+    S.tick(gd); let guard = 0; while (en.hp === 350 && guard++ < 200) S.tick(gd);
+    ok(Math.abs(350 - en.hp - 16) < 0.01, 'a squad with 2 figures hits for 2 x 8 (' + (350 - en.hp) + ')');
+  }
+  // kills count per figure: a full squad is 5 kills, one with a single figure left is 1
+  { const gk = S.newGame({ seed: 4 }); gk.ai.nextWave = 1e9; const v = S.addUnit(gk, 1, 's', 30, 30), t = gk.bl.find(x => x.o === 0 && x.k === 'tc'); const sw = S.addUnit(gk, 0, 's', 31, 30); sw.dx = -1;
+    v.hp = 70; v.mhp = 350; const k0 = gk.kills; let guard = 0; while (v.hp > 0 && guard++ < 300) S.tick(gk);
+    ok(v.hp <= 0 && gk.kills - k0 === 1, 'a squad with one figure left dies for 1 kill (' + (gk.kills - k0) + ')');
+    const v2 = S.addUnit(gk, 1, 's', 31, 31); v2.cd = 1e7; const k1 = gk.kills; guard = 0; while (v2.hp > 0 && guard++ < 600) S.tick(gk);
+    ok(v2.hp <= 0 && gk.kills - k1 === 5, 'a full squad is worth 5 kills (' + (gk.kills - k1) + ')'); }
   // rally point
   ok(!S.act(g, { a: 'y', id: b.id, x: Math.floor(b.cx + 7), y: Math.floor(b.cy - 6) }) && S.rallyOf(g, b)[0] === Math.floor(b.cx + 7), 'rally point can be set');
-  S.act(g, { a: 't', id: b.id }); run(g, 20); const fresh = g.un.filter(u => u.o === 0 && u.k === 's' && u.sl === 3);
-  ok(fresh.length >= 1 && fresh.every(u => Math.abs(u.dx - (b.cx + 7)) < 6 || Math.abs(u.x - (b.cx + 7)) < 6), 'new soldiers walk to the rally point');
-  run(g, 40);
-  // move a slot
-  const tc = g.tcs[0], tx = Math.floor(tc.cx + 10), ty = Math.floor(tc.cy - 6); ok(!S.act(g, { a: 'm', s: 0, x: tx, y: ty }), 'move accepted');
+  S.act(g, { a: 't', id: b.id }); run(g, 20);
+  ok(S.act(g, { a: 'x', id: b.id }) === null, 'cancel during training'); S.act(g, { a: 't', id: b.id }); run(g, 50);
+  const fresh = g.un.filter(u => u.o === 0 && u.k === 's' && u.id !== u0.id);
+  ok(fresh.length === 1 && Math.abs(fresh[0].dx - (b.cx + 7)) < 6 || Math.abs(fresh[0].x - (b.cx + 7)) < 6, 'a new squad walks to the rally point');
+  run(g, 20);
+  // recruit more squads than the old cap of 60 soldiers allowed
+  for (let i = 0; i < 20; i++) { const u = S.addUnit(g, 0, 's', g.tcs[0].cx + (i % 5), g.tcs[0].cy + 4 + ((i / 5) | 0)); u.dx = -1; }
+  run(g, 1); ok(g.milN[0] > 100, 'no army limit: ' + g.milN[0] + ' soldiers'); ok(S.act(g, { a: 't', id: b.id }) === null, 'recruiting still works above the old limit of 60');
+  S.act(g, { a: 'x', id: b.id });
+  const sqs = g.un.filter(u => u.o === 0 && u.k === 's'), A = sqs[0], B = sqs[1], C = sqs[2];
+  // move a single ungrouped squad, and a hand-picked set
+  const tc = g.tcs[0], tx = Math.floor(tc.cx + 10), ty = Math.floor(tc.cy - 6);
+  ok(!S.act(g, { a: 'n', ids: [A.id], x: tx, y: ty }), 'an ungrouped squad can be commanded alone');
+  ok(S.act(g, { a: 'n', ids: [g.tcs[0].crew[0]], x: tx, y: ty }) === 'none', 'carriers cannot be commanded'); ok(S.act(g, { a: 'n', ids: [], x: 1, y: 1 }) === 'none', 'an empty selection is refused');
   run(g, 25);
-  let arrived = 0; for (const id of g.slots[0]) { const u = g.ent.get(id); if (u && Math.abs(u.x - tx) < 3 && Math.abs(u.y - ty) < 3) arrived++; } ok(arrived >= 4, 'the group walks to the target (' + arrived + ' of ' + g.slots[0].length + ')');
-  ok(S.act(g, { a: 'm', s: 3, x: 1, y: 1 }) !== null, 'moving an empty slot is refused');
+  ok(Math.abs(A.x - tx) < 2.5 && Math.abs(A.y - ty) < 2.5, 'the squad walks to the target (' + A.x.toFixed(1) + ',' + A.y.toFixed(1) + ' vs ' + tx + ',' + ty + ')');
+  // groups: set by the player
+  ok(!S.act(g, { a: 'G', s: 0, ids: [A.id, B.id] }) && A.sl === 1 && B.sl === 1 && g.slots[0].length === 2 && C.sl === 0, 'two squads are made group 1, the third stays ungrouped');
+  ok(!S.act(g, { a: 'G', s: 1, ids: [B.id, C.id] }) && B.sl === 2 && g.slots[0].length === 1 && g.slots[1].length === 2, 'a squad can only be in one group: group 2 takes it from group 1');
+  ok(!S.act(g, { a: 'G', s: 0, ids: [] }) && g.slots[0].length === 0 && A.sl === 0, 'setting a group to nothing empties it');
+  ok(!S.act(g, { a: 'G', s: -1, ids: [B.id] }) && B.sl === 0 && g.slots[1].length === 1, 'ungroup a squad');
+  S.act(g, { a: 'G', s: 0, ids: [A.id, B.id, C.id] });
+  const sx = Math.floor(tc.cx - 12), sy = Math.floor(tc.cy - 6);
+  ok(!S.act(g, { a: 'm', s: 0, x: sx, y: sy }), 'a group moves'); run(g, 20);
+  const pts = [A, B, C].map(u => [u.x, u.y]); let mind = 9; for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) mind = Math.min(mind, Math.sqrt((pts[i][0] - pts[j][0]) ** 2 + (pts[i][1] - pts[j][1]) ** 2));
+  ok(pts.every(q => Math.abs(q[0] - sx) < 5 && Math.abs(q[1] - sy) < 5) && mind > 0.9, 'the group arrives as a block, squads at least 1 tile apart (' + mind.toFixed(1) + ')');
+  ok(S.act(g, { a: 'm', s: 3, x: 1, y: 1 }) !== null, 'moving an empty group is refused');
   ok(!S.act(g, { a: 'm', s: 4, x: tx, y: ty - 2 }), 'slot 5 commands everybody');
-  // slots: add and remove single soldiers
-  const u1 = g.ent.get(g.slots[1][0]); ok(!S.act(g, { a: 'g', s: 0, id: u1.id }) && u1.sl === 1 && g.slots[0].length === 6 && g.slots[1].length === 4, 'a soldier tapped into another slot moves there');
-  ok(!S.act(g, { a: 'g', s: 0, id: u1.id }) && u1.sl === 0 && g.slots[0].length === 5, 'tapped again it leaves the slot');
-  ok(S.act(g, { a: 'g', s: 0, id: g.tcs[0].crew[0] }) !== null, 'carriers cannot be put into a slot');
-  ok(!S.act(g, { a: 'c', s: 1 }) && g.slots[1].length === 0 && S.slotIds(g, 4).length === 15, 'a slot can be emptied without killing the soldiers');
-  u1.hp = 0; run(g, 1); ok(!g.slots.some(a => a.includes(u1.id)), 'dead soldiers leave their slot');
+  ok(!S.act(g, { a: 'g', s: 2, id: A.id }) && A.sl === 3 && !S.act(g, { a: 'g', s: 2, id: A.id }) && A.sl === 0, 'a squad toggles in and out of a group');
+  ok(S.act(g, { a: 'g', s: 0, id: g.tcs[0].crew[0] }) !== null, 'carriers cannot be put into a group');
+  S.act(g, { a: 'G', s: 1, ids: [A.id] });
+  ok(!S.act(g, { a: 'c', s: 1 }) && g.slots[1].length === 0 && A.sl === 0 && S.slotIds(g, 4).length > 5, 'a group can be emptied without killing the squads');
+  S.act(g, { a: 'G', s: 1, ids: [A.id] }); A.hp = 0; run(g, 1); ok(!g.slots.some(a => a.includes(A.id)), 'dead squads leave their group');
   // cancel recruiting: the rest is paid back
   const g1 = S.newGame({ seed: 11 }); rich(g1); const bq = build(g1, 'barracks'); done(g1, bq); S.act(g1, { a: 't', id: bq.id }); run(g1, 12); const rr = g1.res.slice(); ok(!S.act(g1, { a: 'x', id: bq.id }) && bq.todo === 0, 'recruiting can be cancelled');
-  ok(g1.res[1] === rr[1] + 10 * (5 - 1) && g1.res[3] === rr[3] + 6 * (5 - 1), 'the units not yet trained are paid back (' + (g1.res[1] - rr[1]) + ' food)');
+  ok(g1.res[1] === rr[1] + 50 && g1.res[3] === rr[3] + 30, 'the squad not yet trained is paid back (' + (g1.res[1] - rr[1]) + ' food)');
   // demolishing while recruiting never gains
   const g2 = S.newGame({ seed: 12 }); rich(g2); const pre = g2.res.slice(); const b2 = build(g2, 'barracks'); done(g2, b2); S.act(g2, { a: 't', id: b2.id }); S.act(g2, { a: 'd', id: b2.id });
   ok(g2.res[1] <= pre[1] && g2.res[3] <= pre[3] && g2.res[0] <= pre[0] && g2.res[2] <= pre[2], 'demolishing a recruiting barracks never gains anything');
-  // army cap
-  const g3 = S.newGame({ seed: 12 }); rich(g3); const bb = build(g3, 'barracks'); const aa = build(g3, 'archery'); done(g3, bb); done(g3, aa);
-  for (let i = 0; i < 57; i++) S.addUnit(g3, 0, 's', g3.tcs[0].cx, g3.tcs[0].cy + 4); g3.ai.nextWave = 1e9; run(g3, 1);
-  ok(S.act(g3, { a: 't', id: bb.id }) === 'cap', 'the army cap stops recruiting (' + g3.milN[0] + ')');
   // upgrades and repair
   const g4 = S.newGame({ seed: 13 }); g4.res = [9999, 0, 9999, 0]; g4.ai.nextWave = 1e9; const tm = build(g4, 'timber'); done(g4, tm);
   ok(tm.lv === 1 && S.upCost(tm).every(v => v >= 0) && !S.act(g4, { a: 'u', id: tm.id }) && tm.lv === 2, 'upgrade to level 2');
@@ -278,6 +312,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
       S.act(g, { a: 'm', s: (rng() * 5) | 0, x: (rng() * g.N) | 0, y: (rng() * g.N) | 0 });
       const sol = g.un.filter(u => u.o === 0 && !S.UT[u.k].civ); if (sol.length) S.act(g, { a: 'g', s: (rng() * 4) | 0, id: sol[(rng() * sol.length) | 0].id });
       if (rng() < 0.1) S.act(g, { a: 'c', s: (rng() * 4) | 0 });
+      const sq = g.un.filter(u => u.o === 0 && !S.UT[u.k].civ); if (sq.length && rng() < 0.6) S.act(g, { a: 'n', ids: sq.slice(0, 3).map(u => u.id), x: (rng() * g.N) | 0, y: (rng() * g.N) | 0 }); if (sq.length && rng() < 0.5) S.act(g, { a: 'G', s: ((rng() * 5) | 0) - 1, ids: sq.slice(0, 2).map(u => u.id) });
       const bb = g.bl.filter(b => b.o === 0 && !b.dead && b.k !== 'tc'); if (bb.length && rng() < 0.3) S.act(g, { a: 'd', id: bb[(rng() * bb.length) | 0].id });
       const mm = my(g, 'miner'); if (mm.length && rng() < 0.3) S.act(g, { a: 'o', id: mm[0].id });
       const br = my(g, 'barracks').concat(my(g, 'archery')); if (br.length && rng() < 0.5) { const q = br[(rng() * br.length) | 0]; S.act(g, { a: 't', id: q.id }); if (rng() < 0.3) S.act(g, { a: 'y', id: q.id, x: (rng() * g.N) | 0, y: (rng() * g.N) | 0 }); if (rng() < 0.15) S.act(g, { a: 'x', id: q.id }); }
@@ -292,14 +327,15 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   // the live game used cheats (rich) that are not in the code: replay without them from a fresh game
   const live = S.newGame({ seed: 22 }); const rng2 = S.mulberry32(9);
   for (let i = 0; i < 30 * 200; i++) {
-    if (i % 60 === 0) { const ks = S.BORDER, k = ks[(rng2() * ks.length) | 0], p = spot(live, k); if (p) S.act(live, { a: 'b', k, x: p[0], y: p[1] }); const q = live.bl.find(b => b.o === 0 && !b.dead && S.BT[b.k].train); if (q) S.act(live, { a: 't', id: q.id }); S.act(live, { a: 'm', s: 4, x: (rng2() * live.N) | 0, y: (rng2() * live.N) | 0 }); const w = live.bl.find(b => b.o === 0 && !b.dead && b.k !== 'tc'); if (w && rng2() < 0.5) S.act(live, { a: 'u', id: w.id }); }
+    if (i % 60 === 0) { const ks = S.BORDER, k = ks[(rng2() * ks.length) | 0], p = spot(live, k); if (p) S.act(live, { a: 'b', k, x: p[0], y: p[1] }); const q = live.bl.find(b => b.o === 0 && !b.dead && S.BT[b.k].train); if (q) S.act(live, { a: 't', id: q.id }); S.act(live, { a: 'm', s: 4, x: (rng2() * live.N) | 0, y: (rng2() * live.N) | 0 }); const lq = live.un.filter(u => u.o === 0 && !S.UT[u.k].civ); if (lq.length) { S.act(live, { a: 'G', s: (rng2() * 4) | 0, ids: lq.map(u => u.id) }); S.act(live, { a: 'n', ids: [lq[0].id], x: (rng2() * live.N) | 0, y: (rng2() * live.N) | 0 }); } const w = live.bl.find(b => b.o === 0 && !b.dead && b.k !== 'tc'); if (w && rng2() < 0.5) S.act(live, { a: 'u', id: w.id }); }
     S.tick(live);
   }
   const c2 = S.encodeReplay(live, 'Bot'), rp2 = S.decodeReplay(c2), rr = S.newReplay(rp2); while (S.replayTick(rr));
   ok(rp2 && S.hash(rr.g) === S.hash(live) && rr.g.tick === live.tick, 'replay reproduces the game exactly (hash)');
   ok(live.moves.length > 2, 'the test game had moves (' + live.moves.length + ')');
-  ok(S.decodeReplay('CS2.zz.bad.1.normal.normal.') !== null, 'decode runs');
-  ok(S.decodeReplay('XX9.1.A.1.normal.normal.') === null && S.decodeReplay('CS2.1.A.1.silly.normal.') === null && S.decodeReplay('CS2.1.A.1.normal.normal.1:zz') === null && S.decodeReplay('CS1.1.A.1.normal.normal.') === null, 'bad codes and codes of the old rules are refused');
+  ok(g.moves.some(m => m[1].a === 'n') && g.moves.some(m => m[1].a === 'G') && canon(rp.events) === canon(g.moves.map(m => [m[0], m[1]])), 'squad commands (n, G) survive the replay code unchanged');
+  ok(S.decodeReplay('CS3.zz.bad.1.normal.normal.') !== null, 'decode runs');
+  ok(S.decodeReplay('XX9.1.A.1.normal.normal.') === null && S.decodeReplay('CS3.1.A.1.silly.normal.') === null && S.decodeReplay('CS3.1.A.1.normal.normal.1:zz') === null && S.decodeReplay('CS2.1.A.1.normal.normal.') === null && S.decodeReplay('CS3.1.A.1.normal.normal.1:n5,5') === null && S.decodeReplay('CS1.1.A.1.normal.normal.') === null, 'bad codes and codes of the old rules are refused');
 }
 console.log(fail ? ('\n' + fail + ' FAILED, ' + pass + ' passed') : ('\nall ' + pass + ' checks passed'));
 process.exit(fail ? 1 : 0);
