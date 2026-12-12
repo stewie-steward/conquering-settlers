@@ -667,7 +667,9 @@
     if (u.k === 's' || u.k === 'k') { ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = Math.max(1.2, T * 0.05); ctx.beginPath(); ctx.moveTo(x + r * 0.5, y + r * 0.7); ctx.lineTo(x + r * 1.5, y - r * 0.9); ctx.stroke(); if (u.k === 'k') { ctx.fillStyle = '#d1d5db'; ctx.fillRect(x - r * 0.5, y - r * 0.9, r, r * 0.5); } }
     else if (u.k === 'a') { ctx.strokeStyle = '#7c4a1d'; ctx.lineWidth = Math.max(1.2, T * 0.05); ctx.beginPath(); ctx.arc(x + r * 0.9, y, r * 0.9, -1.2, 1.2); ctx.stroke(); }
   }
+  let lod = false;                       // with a huge crowd on screen a squad is drawn as one blob (keeps the frame rate up)
   function drawSquad(u, selected) {
+    if (lod) { const cx = sx(u.x), cy = sy(u.y), r = Math.max(3, T * 0.32); ctx.fillStyle = u.o === 0 ? BLUE : RED; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 6.3); ctx.fill(); if (selected) { ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2; ctx.stroke(); } return; }
     const cx = sx(u.x), cy = sy(u.y), n = S.figs(u), r = Math.max(2.5, T * (u.k === 'k' ? 0.2 : 0.17)), col = u.o === 0 ? BLUE : RED, f = FORM[n], sp = T * 1.05;
     if (selected) { ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(cx, cy + T * 0.08, T * 0.72, T * 0.55, 0, 0, 6.3); ctx.stroke(); }
     else if (u.o === 0 && u.sl) { ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(cx, cy + T * 0.08, T * 0.7, T * 0.52, 0, 0, 6.3); ctx.stroke(); }
@@ -715,6 +717,7 @@
     if (selB) { ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.5; ctx.strokeRect(sx(selB.x) - 2, sy(selB.y) - 2, selB.w * T + 4, selB.h * T + 4); }
     const selIn = new Set(selIds());
     const us = g.un.filter(u => u.hp > 0 && vis(u.x, u.y, 2)).sort((a, b) => a.y - b.y);
+    lod = us.length > 250;
     for (const u of us) drawUnit(u, selIn.has(u.id));
     for (const f of g.fx) { ctx.strokeStyle = f.o === 0 ? '#bfdbfe' : '#fecaca'; ctx.lineWidth = 1.5; ctx.globalAlpha = f.t / 7; ctx.beginPath(); ctx.moveTo(sx(f.x1), sy(f.y1)); ctx.lineTo(sx(f.x2), sy(f.y2)); ctx.stroke(); ctx.globalAlpha = 1; }
     const sd = sel && sel.t === 's' ? g.sdest[sel.n] : null;

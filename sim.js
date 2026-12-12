@@ -466,12 +466,12 @@
         moveGroup(g, ids, x, y, false); g.sdest[a.s | 0] = [x, y]; return null;
       }
       case 'n': {            // move any set of squads (an ungrouped squad, or a hand-picked selection)
-        if (!Array.isArray(a.ids) || a.ids.length > 400 || !num(a.x) || !num(a.y)) return 'none';
+        if (!Array.isArray(a.ids) || !num(a.x) || !num(a.y)) return 'none';
         const ids = squadIds(g, a.ids); if (!ids.length) return 'none';
         moveGroup(g, ids, Math.max(0, Math.min(N - 1, a.x | 0)), Math.max(0, Math.min(N - 1, a.y | 0)), false); return null;
       }
       case 'G': {            // make a set of squads group s (0..3) (replaces the group); s = -1 takes them out of every group
-        if (!num(a.s) || a.s < -1 || a.s > 3 || !Array.isArray(a.ids) || a.ids.length > 400) return 'none';
+        if (!num(a.s) || a.s < -1 || a.s > 3 || !Array.isArray(a.ids)) return 'none';
         const ids = squadIds(g, a.ids), s = a.s | 0;
         if (s >= 0) for (const id of g.slots[s].slice()) { const u = g.ent.get(id); if (u) setSlot(g, u, -1); }
         if (s >= 0) g.slots[s].length = 0;
