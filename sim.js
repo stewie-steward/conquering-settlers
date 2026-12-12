@@ -4,37 +4,37 @@
 (function (root) {
   'use strict';
   const TPS = 30, DT = 1 / TPS;
-  const VERSION = 'rules 1';
-  const SIZES = { small: 56, normal: 72, large: 96 };
+  const VERSION = 'rules 2';
+  const SIZES = { small: 72, normal: 96, large: 128 };
   const DIFFICULTY = { easy: 0.75, normal: 1, hard: 1.3 };
   const TM = 0, FD = 1, ST = 2, OR = 3;                 // resource indices: timber, food, stone, ore
   const RNAME = ['Timber', 'Food', 'Stone', 'Ore'];
   const GSIZE = 5, ARMY_CAP = 60;
   // terrain codes
   const GRASS = 0, WATER = 1, ROCK = 2, ORE = 3, TREE = 4, SAP = 5;
-  const TREE_WOOD = 8, ROCK_STONE = 60, ORE_AMT = 40, HERD_MAX = 20, SAP_TICKS = 1500;
+  const TREE_WOOD = 8, ROCK_STONE = 60, ORE_AMT = 40, SAP_TICKS = 1500, WOOD_MIN = 6, MAXLV = 9;
   const TC_HP = 2500;
 
   // ---- buildings ----
   // cost = [timber, food, stone, ore]; ct = construction ticks; job: what the crew worker does; rad = work radius; R = carrier radius of a storage
   const BT = {
-    tc:       { name: 'Town center', code: 'TC', w: 3, h: 3, hp: TC_HP, cost: [0, 0, 0, 0], ct: 0, store: 1, R: 12, crew: 2, shoot: [6.5, 6, 36],
-                info: 'All your goods are kept here. Two carriers collect from producers within 12 tiles. Lose it and the game is lost.' },
-    timber:   { name: 'Timber camp', code: 'T', w: 2, h: 2, hp: 300, cost: [25, 0, 0, 0], ct: 240, job: 'wood', prod: TM, rad: 9, cap: 8, crew: 1,
-                info: 'A woodcutter fells trees within 9 tiles (3 timber per trip). Needs a forest nearby.' },
-    forester: { name: 'Forester', code: 'Fo', w: 2, h: 2, hp: 250, cost: [30, 0, 0, 0], ct: 270, job: 'plant', rad: 6, crew: 1,
-                info: 'Plants saplings within 6 tiles. A tree is grown after 50 s, so a forest keeps coming back.' },
-    hunter:   { name: 'Hunter', code: 'H', w: 2, h: 2, hp: 250, cost: [25, 0, 0, 0], ct: 240, job: 'hunt', prod: FD, rad: 11, cap: 8, crew: 1,
-                info: 'Hunts herds within 11 tiles (4 food per trip). A herd regrows slowly (a hunter leaves 2 animals), so one hunter needs about 3 herds.' },
-    miner:    { name: 'Miner', code: 'M', w: 2, h: 2, hp: 300, cost: [30, 0, 10, 0], ct: 300, job: 'mine', prod: ST, rad: 7, cap: 8, crew: 1,
-                info: 'Mines stone or ore (tap to switch) within 7 tiles. Needs rock nearby.' },
-    store:    { name: 'Storage house', code: 'S', w: 2, h: 2, hp: 400, cost: [30, 0, 15, 0], ct: 300, store: 1, R: 10, crew: 2,
+    tc:       { name: 'Town center', code: 'TC', w: 3, h: 3, hp: TC_HP, cost: [0, 0, 0, 0], rp: [200, 0, 150, 0], up: [20, 0, 20, 0], ct: 0, store: 1, R: 12, crew: 2, shoot: [6.5, 6, 36],
+                info: 'All goods are kept here. Two carriers collect from producers within 12 tiles. Lose it and the game is lost.' },
+    timber:   { name: 'Timber camp', code: 'T', w: 2, h: 2, hp: 300, cost: [25, 0, 0, 0], up: [10, 0, 5, 0], ct: 240, job: 'wood', prod: TM, rad: 9, cap: 8, crew: 1,
+                info: 'A woodcutter fells trees within 9 tiles (3 timber per trip). Needs trees nearby.' },
+    forester: { name: 'Forester', code: 'Fo', w: 2, h: 2, hp: 250, cost: [30, 0, 0, 0], up: [10, 0, 5, 0], ct: 270, job: 'plant', rad: 6, crew: 1,
+                info: 'Plants saplings within 6 tiles. A tree is grown after 50 s, so woods keep coming back.' },
+    hunter:   { name: 'Hunter', code: 'H', w: 2, h: 2, hp: 250, cost: [25, 0, 0, 0], up: [10, 0, 5, 0], ct: 240, job: 'hunt', prod: FD, rad: 9, cap: 8, crew: 1,
+                info: 'Hunts in a wood (6 or more trees close together) within 9 tiles: 4 food per trip. The wood is not used up, but fell it below 6 trees and the hunting stops.' },
+    miner:    { name: 'Miner', code: 'M', w: 2, h: 2, hp: 300, cost: [30, 0, 10, 0], up: [10, 0, 8, 0], ct: 300, job: 'mine', prod: ST, rad: 7, cap: 8, crew: 1,
+                info: 'Mines stone or ore (tap to switch) within 7 tiles, and walks straight through mountains. Needs rock nearby.' },
+    store:    { name: 'Storage house', code: 'S', w: 2, h: 2, hp: 400, cost: [30, 0, 15, 0], up: [15, 0, 10, 0], ct: 300, store: 1, R: 10, crew: 2,
                 info: 'Two carriers fetch the goods of producers within 10 tiles and bring them in. Goods only count once delivered.' },
-    barracks: { name: 'Barracks', code: 'B', w: 3, h: 3, hp: 600, cost: [50, 0, 30, 0], ct: 450, train: 's',
-                info: 'Trains swordsmen (10 food, 6 ore, 9 s). Every 5 form a group you can command.' },
-    archery:  { name: 'Archery', code: 'A', w: 3, h: 3, hp: 500, cost: [50, 0, 20, 0], ct: 450, train: 'a',
-                info: 'Trains archers (8 timber, 8 food, 10 s). Every 5 form a group you can command.' },
-    tower:    { name: 'Tower', code: 'Tw', w: 2, h: 2, hp: 450, cost: [20, 0, 40, 0], ct: 360, shoot: [7.5, 9, 36],
+    barracks: { name: 'Barracks', code: 'B', w: 3, h: 3, hp: 600, cost: [50, 0, 30, 0], up: [30, 0, 20, 0], ct: 450, train: 's',
+                info: 'Recruits a group of 5 swordsmen at a time (10 food and 6 ore each, 9 s each).' },
+    archery:  { name: 'Archery', code: 'A', w: 3, h: 3, hp: 500, cost: [50, 0, 20, 0], up: [30, 0, 15, 0], ct: 450, train: 'a',
+                info: 'Recruits a group of 5 archers at a time (8 timber and 8 food each, 10 s each).' },
+    tower:    { name: 'Tower', code: 'Tw', w: 2, h: 2, hp: 450, cost: [20, 0, 40, 0], up: [15, 0, 25, 0], ct: 360, shoot: [7.5, 9, 36],
                 info: 'Shoots enemies within 7.5 tiles (9 damage).' },
   };
   const BORDER = ['timber', 'forester', 'hunter', 'miner', 'store', 'barracks', 'archery', 'tower'];
@@ -42,7 +42,7 @@
   const UT = {
     s: { name: 'Swordsman', hp: 70, dmg: 8, cd: 27, rng: 1.5, sp: 2.3, aggro: 5, cost: [0, 10, 0, 6], train: 270, pts: 10 },
     a: { name: 'Archer', hp: 40, dmg: 6, cd: 33, rng: 5.5, sp: 2.3, aggro: 6.5, cost: [8, 8, 0, 0], train: 300, pts: 10 },
-    k: { name: 'Knight', hp: 150, dmg: 14, cd: 33, rng: 1.5, sp: 2.0, aggro: 5, cost: null, train: 420, pts: 24 },
+    k: { name: 'Knight', hp: 150, dmg: 14, cd: 33, rng: 1.5, sp: 2.0, aggro: 5, cost: [0, 14, 0, 12], train: 420, pts: 24 },
     w: { name: 'Worker', hp: 25, sp: 2.2, civ: 1 },
     c: { name: 'Carrier', hp: 25, sp: 2.2, civ: 1 },
   };
@@ -74,21 +74,40 @@
   function fbm(x, y, s, sc) { return vnoise(x / sc, y / sc, s) * 0.62 + vnoise(x / (sc * 0.47), y / (sc * 0.47), s + 17) * 0.38; }
 
   // ---- map ----
+  // blk: tiles ordinary units cannot enter (water, rock, ore, buildings). Trees can be walked through. blkM: the same for miners, who also walk through mountains.
   function setBlk(g, i) {
-    const t = g.ter[i];
-    g.blk[i] = (t === WATER || t === ROCK || t === ORE || t === TREE || g.occ[i]) ? 1 : 0;
+    const t = g.ter[i], o = g.occ[i];
+    g.blk[i] = (t === WATER || t === ROCK || t === ORE || o) ? 1 : 0;
+    g.blkM[i] = (t === WATER || o) ? 1 : 0;
   }
-  function genMap(g) {
-    const N = g.N, rng = g.rng, n2 = N * N;
+  // a wood is a group of at least WOOD_MIN trees that touch each other; g.wood[i] = size of the wood the tree on tile i belongs to (0 elsewhere)
+  function woodMap(g) {
+    if (g.wkey === g.dirty && g.wood) return g.wood;
+    const N = g.N, n2 = N * N, w = g.wood || (g.wood = new Int16Array(n2)), st = g.wst || (g.wst = new Int32Array(n2)), mark = g.wmk || (g.wmk = new Int32Array(n2));
+    w.fill(0); mark.fill(0);
+    for (let s = 0; s < n2; s++) {
+      if (g.ter[s] !== TREE || mark[s]) continue;
+      let sp = 0, n = 0; st[sp++] = s; mark[s] = 1;
+      const members = [];
+      while (sp > 0) {
+        const c = st[--sp]; members.push(c); n++;
+        const x = c % N, y = (c / N) | 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue; const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= N || yy >= N) continue;
+          const ni = yy * N + xx; if (g.ter[ni] === TREE && !mark[ni]) { mark[ni] = 1; st[sp++] = ni; }
+        }
+      }
+      for (const m of members) w[m] = n;
+    }
+    g.wkey = g.dirty; return w;
+  }
+  const isWood = (g, i) => woodMap(g)[i] >= WOOD_MIN;
+  function genTerrain(g, P, E) {
+    const N = g.N, rng = g.rng, ter = g.ter, amt = g.amt;
+    ter.fill(0); amt.fill(0);
     const s1 = (rng() * 1e9) | 0, s2 = (rng() * 1e9) | 0, s3 = (rng() * 1e9) | 0;
-    const ter = g.ter, amt = g.amt, herd = g.herd;
-    const jx = () => ((rng() * 5) | 0) - 2;
-    const P = { x: Math.round(N * 0.17) + jx(), y: Math.round(N * 0.83) + jx() };
-    const E = { x: Math.round(N * 0.83) + jx(), y: Math.round(N * 0.17) + jx() };
-    g.base = [P, E];
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const i = y * N + x;
-      herd[i] = -1;
       const w = fbm(x, y, s1, 11);
       let t = GRASS;
       // keep a rim of water-free land at the edges
@@ -109,7 +128,7 @@
         else if (d2 <= 100 && ter[i] !== GRASS) { ter[i] = GRASS; amt[i] = 0; }
       }
     }
-    // starter clusters around each base: forest, rock with ore, two herds, in different directions
+    // starter clusters around each base: two woods and a rock with ore, in different directions
     const dirs = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], [0, -1], [0.7, -0.7]];
     for (const b of g.base) {
       const ord = dirs.slice(); for (let i = ord.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; const t = ord[i]; ord[i] = ord[j]; ord[j] = t; }
@@ -126,30 +145,27 @@
           if ((x - c[0]) * (x - c[0]) + (y - c[1]) * (y - c[1]) <= r * r + 1 && rng() < dens && ter[i] === GRASS) { ter[i] = code; amt[i] = a; }
         }
       };
-      blob(at(pick(0), 10), 4, TREE, TREE_WOOD, 0.8);
-      blob(at(pick(1), 9), 3, TREE, TREE_WOOD, 0.8);
+      blob(at(pick(0), 10), 4, TREE, TREE_WOOD, 0.85);
+      blob(at(pick(1), 9), 3, TREE, TREE_WOOD, 0.85);
       const rc = at(pick(2), 12);
       blob(rc, 3, ROCK, ROCK_STONE, 0.9);
       blob(rc, 1, ORE, ORE_AMT, 0.85);
       // make sure a few ore tiles exist
       for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [-1, 0]]) { const x = rc[0] + ox, y = rc[1] + oy; if (x >= 2 && y >= 2 && x < N - 2 && y < N - 2) { ter[y * N + x] = ORE; amt[y * N + x] = ORE_AMT; } }
-      for (let k = 0, tries = 0; k < 3 && tries < 200; tries++) {
-        const x = b.x + Math.round((rng() * 2 - 1) * 14), y = b.y + Math.round((rng() * 2 - 1) * 14), d2 = (x - b.x) * (x - b.x) + (y - b.y) * (y - b.y);
-        if (d2 < 64 || d2 > 196 || x < 3 || y < 3 || x >= N - 3 || y >= N - 3) continue;
-        const ii = y * N + x; if (ter[ii] === GRASS && herd[ii] < 0) { herd[ii] = HERD_MAX; k++; }
-      }
     }
-    // more herds around the map
-    const nh = Math.round(n2 / 260);
-    for (let k = 0, tries = 0; k < nh && tries < 500; tries++) {
-      const x = 3 + ((rng() * (N - 6)) | 0), y = 3 + ((rng() * (N - 6)) | 0), i = y * N + x;
-      if (ter[i] !== GRASS || herd[i] >= 0) continue;
-      let ok = true; for (const b of g.base) if ((x - b.x) * (x - b.x) + (y - b.y) * (y - b.y) < 36) ok = false;
-      if (ok) { herd[i] = HERD_MAX; k++; }
-    }
-    g.blk.fill(0); for (let i = 0; i < n2; i++) setBlk(g, i);
-    // the two bases must be connected over land: otherwise carve a corridor
-    if (!connected(g, P, E)) carve(g, { x: P.x + 4, y: P.y - 4 }, { x: E.x - 4, y: E.y + 4 });
+    g.blk.fill(0); g.blkM.fill(0); for (let i = 0; i < N * N; i++) setBlk(g, i);
+  }
+  function genMap(g) {
+    const N = g.N, rng = g.rng;
+    const jx = () => ((rng() * 5) | 0) - 2;
+    const P = { x: Math.round(N * 0.17) + jx(), y: Math.round(N * 0.83) + jx() };
+    const E = { x: Math.round(N * 0.83) + jx(), y: Math.round(N * 0.17) + jx() };
+    g.base = [P, E];
+    // trees can be walked through, so the bases are almost always connected; if rivers and mountains cut them off, the terrain is rolled again
+    let ok = false;
+    for (let attempt = 0; attempt < 12 && !ok; attempt++) { genTerrain(g, P, E); ok = connected(g, P, E); }
+    if (!ok) carve(g, { x: P.x + 4, y: P.y - 4 }, { x: E.x - 4, y: E.y + 4 });
+    g.dirty++;
   }
   function connected(g, a, b) {
     const N = g.N, seen = new Uint8Array(N * N), q = new Int32Array(N * N); let h = 0, t = 0;
@@ -167,7 +183,7 @@
     }
     return false;
   }
-  function carve(g, a, b) {            // an L-shaped corridor, 3 wide, through anything
+  function carve(g, a, b) {            // last resort: an L-shaped corridor, 3 wide, through anything
     const N = g.N;
     const cl = (x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= N || yy >= N) continue; const i = yy * N + xx; g.ter[i] = GRASS; g.amt[i] = 0; setBlk(g, i); } };
     let x = a.x, y = a.y;
@@ -191,19 +207,18 @@
   // how many tiles of what a producer works on are within its reach (mode: miner 0 stone / 1 ore)
   function resNear(g, b) {
     const d = BT[b.k]; if (!d.rad) return 0;
-    if (d.job === 'wood') return countNear(g, b.cx, b.cy, d.rad, isTree); if (d.job === 'hunt') return countNear(g, b.cx, b.cy, d.rad, (gg, i) => gg.herd[i] >= 4);
+    if (d.job === 'wood') return countNear(g, b.cx, b.cy, d.rad, isTree); if (d.job === 'hunt') return countNear(g, b.cx, b.cy, d.rad, isWood);
     if (d.job === 'mine') return countNear(g, b.cx, b.cy, d.rad, (gg, i) => gg.ter[i] === (b.mode ? ORE : ROCK)); return 1;
   }
-  const isTree = (g, i) => g.ter[i] === TREE, isRock = (g, i) => g.ter[i] === ROCK || g.ter[i] === ORE, isHerd = (g, i) => g.herd[i] > 0;
+  const isTree = (g, i) => g.ter[i] === TREE, isRock = (g, i) => g.ter[i] === ROCK || g.ter[i] === ORE;
   // returns null if the building may be placed, otherwise a reason
   function placeError(g, o, k, x, y, ai) {
     const d = BT[k], N = g.N; if (!d || k === 'tc') return 'type';
     if (x < 1 || y < 1 || x + d.w > N - 1 || y + d.h > N - 1) return 'edge';
-    for (let yy = y; yy < y + d.h; yy++) for (let xx = x; xx < x + d.w; xx++) { const i = yy * N + xx; if (g.ter[i] !== GRASS || g.occ[i] || g.herd[i] > 0) return 'blocked'; }
+    for (let yy = y; yy < y + d.h; yy++) for (let xx = x; xx < x + d.w; xx++) { const i = yy * N + xx; if (g.ter[i] !== GRASS || g.occ[i]) return 'blocked'; }
     const cx = x + d.w / 2, cy = y + d.h / 2;
-    if (ai) {      // AI keeps a 1 tile gap between its buildings so the village looks laid out
+    if (ai) {      // the AI keeps a 1 tile gap between its buildings so the village stays walkable
       for (let yy = y - 1; yy <= y + d.h; yy++) for (let xx = x - 1; xx <= x + d.w; xx++) if (xx >= 0 && yy >= 0 && xx < N && yy < N && g.occ[yy * N + xx]) return 'blocked';
-      return null;
     }
     let near = false;
     for (const b of g.bl) {
@@ -213,7 +228,7 @@
     }
     if (!near) return 'far';
     if (k === 'timber' && countNear(g, cx, cy, d.rad, isTree) < 2) return 'nores';
-    if (k === 'hunter' && countNear(g, cx, cy, d.rad, isHerd) < 1) return 'nores';
+    if (k === 'hunter' && countNear(g, cx, cy, d.rad, isWood) < 1) return 'nores';
     if (k === 'miner' && countNear(g, cx, cy, d.rad, isRock) < 2) return 'nores';
     return null;
   }
@@ -222,15 +237,19 @@
   function addBuilding(g, o, k, x, y, done) {
     const d = BT[k], N = g.N;
     const b = { id: g.nid++, o, k, x, y, w: d.w, h: d.h, cx: x + d.w / 2, cy: y + d.h / 2, hp: d.hp, mhp: d.hp, done: !!done, ct: done ? 0 : d.ct, tot: d.ct,
-      out: 0, ot: d.prod == null ? 0 : d.prod, rsv: 0, crew: [], rt: 0, mode: 0, q: 0, grp: 0, on: 1, cd: 0, dead: false, sp: 0, nr: 0 };
-    for (let yy = y; yy < y + d.h; yy++) for (let xx = x; xx < x + d.w; xx++) { const i = yy * N + xx; g.occ[i] = b.id; g.blk[i] = 1; }
+      out: 0, ot: d.prod == null ? 0 : d.prod, rsv: 0, crew: [], rt: 0, mode: 0, q: 0, todo: 0, kq: 0, slot: 0, rx: -1, ry: -1, lv: 1, ht: -9999, cd: 0, dead: false, sp: 0, nr: 0 };
+    for (let yy = y; yy < y + d.h; yy++) for (let xx = x; xx < x + d.w; xx++) { const i = yy * N + xx; g.occ[i] = b.id; g.blk[i] = 1; g.blkM[i] = 1; }
     g.bl.push(b); g.ent.set(b.id, b);
+    for (const u of g.un) {         // units standing where a building is placed step out of it
+      if (u.hp <= 0 || u.x < x || u.x >= x + d.w || u.y < y || u.y >= y + d.h) continue;
+      const f = nearestFree(g, Math.floor(u.x), Math.floor(u.y), 8); if (f) { u.x = f[0] + 0.5; u.y = f[1] + 0.5; u.path = null; u.pw = 0; }
+    }
     if (done) onDone(g, b);
     return b;
   }
   function addUnit(g, o, k, x, y) {
     const d = UT[k];
-    const u = { id: g.nid++, o, k, x, y, hp: d.hp, mhp: d.hp, b: 0, st: 0, tm: 0, c: 0, ct: 0, path: null, pi: 0, pg: -1, tg: 0, dx: -1, dy: -1, cd: 0, grp: 0, raid: 0, hx: -1, hy: -1, pw: 0, rp: 0 };
+    const u = { id: g.nid++, o, k, x, y, hp: d.hp, mhp: d.hp, b: 0, st: 0, tm: 0, c: 0, ct: 0, path: null, pi: 0, pg: -1, tg: 0, dx: -1, dy: -1, cd: 0, grp: 0, raid: 0, hx: -1, hy: -1, pw: 0, rp: 0, sl: 0, mi: 0, sm: 1 };
     g.un.push(u); g.ent.set(u.id, u);
     return u;
   }
@@ -245,12 +264,12 @@
   function onDone(g, b) {
     b.done = true; b.ct = 0; b.hp = b.mhp;
     const d = BT[b.k];
-    if (d.crew && b.o === 0) for (let i = 0; i < d.crew; i++) spawnCrew(g, b);       // the AI economy is abstract: no crews
+    if (d.crew) for (let i = 0; i < d.crew; i++) spawnCrew(g, b);
     if (b.o === 0 && g.tick > 0) g.ev.push({ k: 'built', id: b.id, tick: g.tick });
   }
   function spawnCrew(g, b) {
     const d = BT[b.k], p = spawnPoint(g, b);
-    const u = addUnit(g, b.o, d.store ? 'c' : 'w', p[0], p[1]); u.b = b.id; b.crew.push(u.id);
+    const u = addUnit(g, b.o, d.store ? 'c' : 'w', p[0], p[1]); u.b = b.id; u.mi = b.k === 'miner' ? 1 : 0; b.crew.push(u.id);
     return u;
   }
   function nearestFree(g, tx, ty, maxr) {
@@ -270,8 +289,8 @@
     g.pf = { gs: new Float64Array(n), par: new Int32Array(n), seen: new Int32Array(n), closed: new Int32Array(n), stamp: 0, hn: new Int32Array(n * 6), hf: new Float64Array(n * 6) };
   }
   // goal: with adj = false the tile (gx0, gy0) itself; with adj = true any free tile touching the rectangle (gx0,gy0)-(gx1,gy1), the rectangle itself stays out of the path
-  function astar(g, sx, sy, gx0, gy0, adj, gx1, gy1) {
-    const N = g.N, pf = g.pf, blk = g.blk, gs = pf.gs, par = pf.par, seen = pf.seen, closed = pf.closed, hn = pf.hn, hf = pf.hf;
+  function astar(g, sx, sy, gx0, gy0, adj, gx1, gy1, mask) {
+    const N = g.N, pf = g.pf, blk = mask || g.blk, gs = pf.gs, par = pf.par, seen = pf.seen, closed = pf.closed, hn = pf.hn, hf = pf.hf;
     if (gx1 === undefined) { gx1 = gx0; gy1 = gy0; }
     const s = sy * N + sx, t = gy0 * N + gx0;
     const rx0 = gx0 - 1, ry0 = gy0 - 1, rx1 = gx1 + 1, ry1 = gy1 + 1;
@@ -301,7 +320,7 @@
       closed[n] = stamp;
       const x = n % N, y = (n / N) | 0;
       if (goalAt(x, y)) { found = n; break; }
-      if (++exp > 14000) break;
+      if (++exp > N * N) break;
       const gn = gs[n];
       for (let d = 0; d < 8; d++) {
         const dx = d === 0 ? 1 : d === 1 ? -1 : d === 4 ? 1 : d === 5 ? -1 : d === 6 ? 1 : d === 7 ? -1 : 0;
@@ -330,10 +349,10 @@
   }
   // 1 = path set, 0 = no way, -1 = out of path budget this tick (try again next tick)
   function pathTo(g, u, gx, gy, adj, gx1, gy1) {
-    if (g.pbud <= 0) return -1;
-    g.pbud--;
+    if (g.pbud[u.o] <= 0) return -1;
+    g.pbud[u.o]--;
     const N = g.N, cl = v => Math.max(0, Math.min(N - 1, v)); gx = cl(gx); gy = cl(gy); if (gx1 !== undefined) { gx1 = cl(gx1); gy1 = cl(gy1); }
-    const p = astar(g, cl(Math.floor(u.x)), cl(Math.floor(u.y)), gx, gy, adj, gx1, gy1);
+    const p = astar(g, cl(Math.floor(u.x)), cl(Math.floor(u.y)), gx, gy, adj, gx1, gy1, u.mi ? g.blkM : g.blk);
     if (!p) { u.path = null; u.pg = -1; return 0; }
     u.path = p; u.pi = 0; u.pg = gy * N + gx; u.rp = 0;
     return 1;
@@ -342,10 +361,10 @@
   function follow(g, u) {
     const p = u.path; if (!p) return true;
     if (u.pi >= p.length) return true;
-    const N = g.N; let step = UT[u.k].sp * DT;
+    const N = g.N, bm = u.mi ? g.blkM : g.blk; let step = UT[u.k].sp * DT * u.sm;
     while (step > 0 && u.pi < p.length) {
       const ti = p[u.pi];
-      if (g.blk[ti]) { u.path = null; u.rp = 1; return false; }
+      if (bm[ti]) { u.path = null; u.rp = 1; return false; }
       const tx = (ti % N) + 0.5, ty = ((ti / N) | 0) + 0.5, dx = tx - u.x, dy = ty - u.y, d2 = dx * dx + dy * dy;
       if (d2 <= step * step) { u.x = tx; u.y = ty; step -= Math.sqrt(d2); u.pi++; }
       else { const d = Math.sqrt(d2); u.x += dx / d * step; u.y += dy / d * step; step = 0; }
@@ -361,9 +380,10 @@
     const size = SIZES[o.size] ? o.size : 'normal';
     const N = SIZES[size], n2 = N * N;
     const g = { seed, difficulty, size, N, dm: DIFFICULTY[difficulty], rng: mulberry32(seed), tick: 0, over: false, won: false,
-      ter: new Uint8Array(n2), amt: new Int16Array(n2), herd: new Int16Array(n2), occ: new Int32Array(n2), blk: new Uint8Array(n2), noreach: new Int32Array(n2),
-      bl: [], un: [], groups: [], ent: new Map(), nid: 1, res: START_RES.slice(), sap: [], ev: [], fx: [], moves: [], pbud: 0, dirty: 1,
-      kills: 0, bkills: 0, lost: 0, built: 0, waveLog: [], milN: [0, 0], base: null, ai: null, hcd: 0 };
+      ter: new Uint8Array(n2), amt: new Int16Array(n2), occ: new Int32Array(n2), blk: new Uint8Array(n2), blkM: new Uint8Array(n2), noreach: new Int32Array(n2),
+      bl: [], un: [], slots: [[], [], [], []], sdest: [null, null, null, null, null], ent: new Map(), nid: 1, rs: [START_RES.slice(), START_RES.slice()], sap: [], ev: [], fx: [], moves: [], pbud: [0, 0], dirty: 1,
+      kills: 0, bkills: 0, lost: 0, built: 0, waveLog: [], milN: [0, 0], base: null, ai: null, trainingN: 0, wkey: -1 };
+    Object.defineProperty(g, 'res', { get() { return g.rs[0]; }, set(v) { for (let i = 0; i < 4; i++) g.rs[0][i] = v[i]; } });     // the player's stock
     genMap(g); pfInit(g);
     const P = g.base[0], E = g.base[1];
     g.tcs = [addBuilding(g, 0, 'tc', P.x - 1, P.y - 1, true), addBuilding(g, 1, 'tc', E.x - 1, E.y - 1, true)];
@@ -378,13 +398,39 @@
   }
 
   // ---- actions ----
-  function canAfford(g, cost) { for (let i = 0; i < 4; i++) if (g.res[i] < cost[i]) return false; return true; }
-  function pay(g, cost, sign) { for (let i = 0; i < 4; i++) g.res[i] -= cost[i] * sign; }
+  function canAfford(g, cost, o) { const r = g.rs[o || 0]; for (let i = 0; i < 4; i++) if (r[i] < cost[i]) return false; return true; }
+  function pay(g, cost, sign, o) { const r = g.rs[o || 0]; for (let i = 0; i < 4; i++) r[i] -= cost[i] * sign; }
+  const lvMul = b => 1 + 0.12 * (b.lv - 1);                          // production speed of a producer, forester or recruiting building
+  function bmult(g, b) { return lvMul(b) * (b.o === 1 ? g.dm : 1); }  // the enemy's difficulty scales its gathering
+  function upCost(b) {            // cost of the next level: grows with the level
+    const L = b.lv + 1, f = (L - 1) * (10 + (L - 2)) / 10, u = BT[b.k].up;
+    return [Math.ceil(u[0] * f), Math.ceil(u[1] * f), Math.ceil(u[2] * f), Math.ceil(u[3] * f)];
+  }
+  function repairCost(b) {         // 80% of the building's cost for a building at 0 HP, in proportion to the missing HP
+    const base = BT[b.k].rp || BT[b.k].cost, fr = (b.mhp - b.hp) / b.mhp;
+    return [Math.ceil(base[0] * 0.8 * fr), Math.ceil(base[1] * 0.8 * fr), Math.ceil(base[2] * 0.8 * fr), Math.ceil(base[3] * 0.8 * fr)];
+  }
+  const unitTicks = (b, k) => Math.max(20, Math.round(UT[k].train / lvMul(b)));
+  function slotFree(g, s) {
+    for (const id of g.slots[s]) { const u = g.ent.get(id); if (u && u.hp > 0) return false; }
+    for (const b of g.bl) if (!b.dead && b.o === 0 && b.slot === s + 1 && b.todo > 0) return false;
+    return true;
+  }
+  function freeSlot(g) { for (let s = 0; s < 4; s++) if (slotFree(g, s)) return s; return -1; }
+  function slotIds(g, s) {          // the soldiers of a slot; slot 4 is every soldier you have
+    if (s === 4) { const out = []; for (const u of g.un) if (u.o === 0 && u.hp > 0 && !UT[u.k].civ) out.push(u.id); return out; }
+    return g.slots[s].filter(id => { const u = g.ent.get(id); return u && u.hp > 0; });
+  }
+  function setSlot(g, u, s) {       // s = -1: leave every slot
+    if (u.sl) { const a = g.slots[u.sl - 1]; const i = a.indexOf(u.id); if (i >= 0) a.splice(i, 1); u.sl = 0; }
+    if (s >= 0) { g.slots[s].push(u.id); u.sl = s + 1; }
+  }
   function apply(g, a) {
     if (g.over) return 'over';
+    const N = g.N, num = v => typeof v === 'number' && isFinite(v);
     switch (a.a) {
       case 'b': {
-        const d = BT[a.k]; if (!d || a.k === 'tc') return 'type';
+        const d = BT[a.k]; if (!d || a.k === 'tc' || !num(a.x) || !num(a.y)) return 'type';
         const e = placeError(g, 0, a.k, a.x, a.y, false); if (e) return e;
         if (!canAfford(g, d.cost)) return 'res';
         pay(g, d.cost, 1); addBuilding(g, 0, a.k, a.x, a.y, false); g.built++; return null;
@@ -392,33 +438,64 @@
       case 'd': {
         const b = g.ent.get(a.id); if (!b || !b.k || !BT[b.k] || b.o !== 0 || b.dead || b.k === 'tc' || !BT[b.k].hp) return 'none';
         const d = BT[b.k];
-        // half back for a finished building, everything back if construction has not finished (nothing gained either way)
+        // half back for a finished building, everything back if construction has not finished (nothing gained either way); the cost of upgrades is lost
         const f = b.done ? 0.5 : 1;
-        for (let i = 0; i < 4; i++) g.res[i] += Math.floor(d.cost[i] * f);
+        for (let i = 0; i < 4; i++) g.rs[0][i] += Math.floor(d.cost[i] * f);
+        if (b.todo > 0) { const c = UT[b.kq || d.train].cost; for (let i = 0; i < 4; i++) g.rs[0][i] += c[i] * b.todo; }          // recruits that were paid but not trained
         removeBuilding(g, b, false); return null;
       }
       case 'm': {
-        const gr = findGroup(g, a.gid); if (!gr || gr.o !== 0) return 'none';
-        const N = g.N; const x = Math.max(0, Math.min(N - 1, a.x | 0)), y = Math.max(0, Math.min(N - 1, a.y | 0));
-        moveGroup(g, gr, x, y, false); return null;
+        if (!num(a.s) || a.s < 0 || a.s > 4 || !num(a.x) || !num(a.y)) return 'none';
+        const ids = slotIds(g, a.s | 0); if (!ids.length) return 'none';
+        const x = Math.max(0, Math.min(N - 1, a.x | 0)), y = Math.max(0, Math.min(N - 1, a.y | 0));
+        moveGroup(g, ids, x, y, false); g.sdest[a.s | 0] = [x, y]; return null;
       }
-      case 'r': {
-        const b = g.ent.get(a.id); if (!b || b.o !== 0 || !b.grp) return 'none';
-        const gr = findGroup(g, b.grp); if (!gr || !gr.ids.length) return 'none';
-        gr.formed = true; b.grp = 0; return null;
+      case 'g': {            // toggle a soldier in or out of slot s (0..3)
+        if (!num(a.s) || a.s < 0 || a.s > 3) return 'none';
+        const u = g.ent.get(a.id); if (!u || u.o !== 0 || u.hp <= 0 || !UT[u.k] || UT[u.k].civ) return 'none';
+        setSlot(g, u, u.sl === a.s + 1 ? -1 : (a.s | 0)); return null;
       }
-      case 'p': { const b = g.ent.get(a.id); if (!b || b.o !== 0 || !BT[b.k] || !BT[b.k].train) return 'none'; b.on = b.on ? 0 : 1; return null; }
+      case 'c': {            // empty a slot
+        if (!num(a.s) || a.s < 0 || a.s > 3) return 'none';
+        for (const id of g.slots[a.s | 0].slice()) { const u = g.ent.get(id); if (u) setSlot(g, u, -1); } g.slots[a.s | 0].length = 0; g.sdest[a.s | 0] = null; return null;
+      }
+      case 't': {            // recruit a group of GSIZE soldiers (paid at once, trained one after the other)
+        const b = g.ent.get(a.id); if (!b || b.o !== 0 || b.dead || !b.done || !BT[b.k].train) return 'none';
+        if (b.todo > 0) return 'busy';
+        const k = BT[b.k].train, c = UT[k].cost;
+        if (g.milN[0] + g.trainingN + GSIZE > ARMY_CAP) return 'cap';
+        const tot = [c[0] * GSIZE, c[1] * GSIZE, c[2] * GSIZE, c[3] * GSIZE]; if (!canAfford(g, tot)) return 'res';
+        pay(g, tot, 1); b.todo = GSIZE; b.kq = k; b.q = unitTicks(b, k); const s = freeSlot(g); b.slot = s >= 0 ? s + 1 : 0; return null;
+      }
+      case 'x': {            // stop recruiting: what is not trained yet is paid back
+        const b = g.ent.get(a.id); if (!b || b.o !== 0 || b.dead || b.todo <= 0) return 'none';
+        const c = UT[b.kq].cost; for (let i = 0; i < 4; i++) g.rs[0][i] += c[i] * b.todo;
+        b.todo = 0; b.q = 0; b.slot = 0; return null;
+      }
+      case 'y': {            // rally point of a recruiting building
+        const b = g.ent.get(a.id); if (!b || b.o !== 0 || b.dead || !BT[b.k] || !BT[b.k].train || !num(a.x) || !num(a.y)) return 'none';
+        b.rx = Math.max(0, Math.min(N - 1, a.x | 0)); b.ry = Math.max(0, Math.min(N - 1, a.y | 0)); return null;
+      }
+      case 'e': {            // repair
+        const b = g.ent.get(a.id); if (!b || b.o !== 0 || b.dead || !b.done || b.hp >= b.mhp) return 'none';
+        if (g.tick - b.ht < 150) return 'recent';
+        const c = repairCost(b); if (!canAfford(g, c)) return 'res';
+        pay(g, c, 1); b.hp = b.mhp; return null;
+      }
+      case 'u': {            // upgrade
+        const b = g.ent.get(a.id); if (!b || b.o !== 0 || b.dead || !b.done || b.lv >= MAXLV) return 'none';
+        const c = upCost(b); if (!canAfford(g, c)) return 'res';
+        pay(g, c, 1); b.lv++; return null;
+      }
       case 'o': { const b = g.ent.get(a.id); if (!b || b.o !== 0 || b.k !== 'miner') return 'none'; b.mode = b.mode ? 0 : 1; b.ot = b.mode ? OR : ST; return null; }
     }
     return 'type';
   }
   function act(g, a) { const e = apply(g, a); if (!e) g.moves.push([g.tick, a]); return e; }
-  function findGroup(g, id) { for (const gr of g.groups) if (gr.id === id) return gr; return null; }
-  function moveGroup(g, gr, x, y, raid) {
-    gr.dest = [x, y];
-    for (let i = 0; i < gr.ids.length; i++) {
-      const u = g.ent.get(gr.ids[i]); if (!u || u.hp <= 0) continue;
-      const ox = (i % 3) - 1, oy = ((i / 3) | 0) - 1;
+  function moveGroup(g, ids, x, y, raid) {
+    for (let i = 0; i < ids.length; i++) {
+      const u = g.ent.get(ids[i]); if (!u || u.hp <= 0) continue;
+      const ox = (i % 3) - 1, oy = ((i / 3) | 0) % 3 - 1;
       const f = nearestFree(g, x + ox, y + oy, 4) || nearestFree(g, x, y, 6);
       if (!f) continue;
       u.dx = f[0] + 0.5; u.dy = f[1] + 0.5; u.path = null; u.tg = 0; u.raid = raid ? 1 : 0; u.pw = 0; u.hx = -1;
@@ -439,6 +516,7 @@
   function damage(g, t, amt, srcO) {
     if (t.hp <= 0 || t.dead) return;
     t.hp -= amt;
+    if (t.w) t.ht = g.tick;
     if (t.hp > 0) return;
     if (t.k && BT[t.k]) { removeBuilding(g, t, true); return; }
     t.hp = 0;
@@ -517,11 +595,11 @@
 
   // ---- civilians: workers and carriers ----
   function findRes(g, b, job, mode) {
-    const d = BT[b.k], N = g.N, r = d.rad; let best = -1, bd = 1e9;
+    const d = BT[b.k], N = g.N, r = d.rad, wd = job === 'hunt' ? woodMap(g) : null; let best = -1, bd = 1e9;
     const cx = b.cx, cy = b.cy;
     for (let y = Math.max(0, Math.floor(cy) - r); y <= Math.min(N - 1, Math.floor(cy) + r); y++) for (let x = Math.max(0, Math.floor(cx) - r); x <= Math.min(N - 1, Math.floor(cx) + r); x++) {
       const i = y * N + x; let ok = false;
-      if (job === 'wood') ok = g.ter[i] === TREE; else if (job === 'hunt') ok = g.herd[i] >= 4; else if (job === 'mine') ok = g.ter[i] === (mode ? ORE : ROCK);
+      if (job === 'wood') ok = g.ter[i] === TREE; else if (job === 'hunt') ok = wd[i] >= WOOD_MIN; else if (job === 'mine') ok = g.ter[i] === (mode ? ORE : ROCK);
       if (!ok || g.noreach[i] > g.tick) continue;
       const dx = x + 0.5 - cx, dy = y + 0.5 - cy, d2 = dx * dx + dy * dy; if (d2 > r * r || d2 >= bd) continue;
       bd = d2; best = i;
@@ -541,7 +619,7 @@
           for (let k = 0; k < 10; k++) {
             const x = Math.floor(b.cx + (g.rng() * 2 - 1) * r), y = Math.floor(b.cy + (g.rng() * 2 - 1) * r);
             if (x < 2 || y < 2 || x >= N - 2 || y >= N - 2) continue;
-            const i = y * N + x; if (g.ter[i] !== GRASS || g.blk[i] || g.herd[i] >= 0) continue;
+            const i = y * N + x; if (g.ter[i] !== GRASS || g.blk[i]) continue;
             let near = false;
             for (let yy = y - 2; yy <= y + 2 && !near; yy++) for (let xx = x - 2; xx <= x + 2; xx++) if (g.occ[yy * N + xx]) { near = true; break; }
             if (near) continue;
@@ -564,8 +642,8 @@
         if (follow(g, u)) {
           const i = u.c;
           if (job === 'plant') { if (g.ter[i] !== GRASS || g.blk[i]) { u.st = 3; u.path = null; return; } }
-          else { const ok = job === 'wood' ? g.ter[i] === TREE : job === 'hunt' ? g.herd[i] > 0 : g.ter[i] === (b.mode ? ORE : ROCK); if (!ok) { u.st = 0; u.path = null; return; } }
-          u.st = 2; u.tm = GATHER[job === 'mine' ? (b.mode ? 'ore' : 'stone') : job].ticks; u.path = null;
+          else { const ok = job === 'wood' ? g.ter[i] === TREE : job === 'hunt' ? isWood(g, i) : g.ter[i] === (b.mode ? ORE : ROCK); if (!ok) { u.st = 0; u.path = null; return; } }
+          u.st = 2; u.tm = Math.max(8, Math.round(GATHER[job === 'mine' ? (b.mode ? 'ore' : 'stone') : job].ticks / bmult(g, b))); u.path = null;
         }
         return;
       }
@@ -578,7 +656,7 @@
         }
         const key = job === 'mine' ? (b.mode ? 'ore' : 'stone') : job, y = GATHER[key].yield;
         let take = 0;
-        if (job === 'hunt') { take = Math.max(0, Math.min(y, g.herd[i] - 2)); g.herd[i] -= take; }
+        if (job === 'hunt') { take = isWood(g, i) ? y : 0; }
         else if (g.ter[i] === (job === 'wood' ? TREE : (b.mode ? ORE : ROCK))) { take = Math.min(y, g.amt[i]); g.amt[i] -= take; if (g.amt[i] <= 0) { g.ter[i] = GRASS; g.amt[i] = 0; setBlk(g, i); g.dirty++; } }
         u.c = take; u.st = 3; u.path = null; return;
       }
@@ -586,7 +664,7 @@
         if (!u.path || u.rp) { const r = goHome(g, u, b); if (r === -1) return; if (r === 0) { u.path = []; } }
         if (follow(g, u)) {
           if (u.c > 0) { b.out += u.c; b.ot = job === 'wood' ? TM : job === 'hunt' ? FD : (b.mode ? OR : ST); }
-          u.c = 0; u.st = 0; u.path = null; u.tm = job === 'plant' ? 90 : 0;
+          u.c = 0; u.st = 0; u.path = null; u.tm = job === 'plant' ? Math.round(90 / bmult(g, b)) : 0;
         }
         return;
       }
@@ -594,7 +672,7 @@
   }
   function carrierTick(g, u) {
     const s = g.ent.get(u.b); if (!s || s.dead) { u.hp = 0; return; }
-    const R = BT[s.k].R, N = g.N;
+    const R = BT[s.k].R, N = g.N; u.sm = 1 + 0.1 * (s.lv - 1);
     switch (u.st) {
       case 0: {
         if ((g.tick + u.id) % 15 !== 0) return;
@@ -617,7 +695,7 @@
       }
       case 3: {
         if (!u.path || u.rp) { const r = pathToB(g, u, s); if (r === -1) return; if (r === 0) u.path = []; }
-        if (follow(g, u)) { if (u.c > 0) g.res[u.ct] += u.c; u.c = 0; u.st = 0; u.path = null; }
+        if (follow(g, u)) { if (u.c > 0) g.rs[u.o][u.ct] += u.c; u.c = 0; u.st = 0; u.path = null; }
         return;
       }
     }
@@ -630,82 +708,105 @@
     let best = null, bd = d[0] * d[0];
     for (const u of g.un) { if (u.o === b.o || u.hp <= 0) continue; const dx = u.x - b.cx, dy = u.y - b.cy, d2 = dx * dx + dy * dy; if (d2 < bd) { bd = d2; best = u; } }
     if (!best) return;
-    b.cd = d[2]; damage(g, best, d[1], b.o);
+    b.cd = d[2]; damage(g, best, d[1] * (1 + 0.1 * (b.lv - 1)), b.o);
     if (g.fx.length < 80) g.fx.push({ x1: b.cx, y1: b.cy, x2: best.x, y2: best.y, t: 7, o: b.o });
   }
-  function rallyOf(g, b) { return [Math.floor(b.x + b.w / 2), Math.floor(b.y + b.h + 2)]; }
-  function spawnSoldier(g, b, k) {
+  function rallyOf(g, b) { return b.rx >= 0 ? [b.rx, b.ry] : [Math.floor(b.x + b.w / 2), Math.floor(b.y + b.h + 2)]; }
+  function spawnSoldier(g, b, k, n) {
     const p = spawnPoint(g, b), u = addUnit(g, b.o, k, p[0], p[1]);
-    let gr = b.grp ? findGroup(g, b.grp) : null;
-    if (!gr) { gr = { id: g.nid++, o: b.o, b: b.id, ids: [], formed: false, dest: null, k }; g.groups.push(gr); b.grp = gr.id; }
-    gr.ids.push(u.id); u.grp = gr.id;
-    const i = gr.ids.length - 1, r = rallyOf(g, b), f = nearestFree(g, r[0] + (i % 3) - 1, r[1] + ((i / 3) | 0), 4);
+    if (b.o === 0 && b.slot) setSlot(g, u, b.slot - 1);
+    const i = n | 0, r = rallyOf(g, b), f = nearestFree(g, r[0] + (i % 3) - 1, r[1] + (((i / 3) | 0) % 3), 4);
     if (f) { u.dx = f[0] + 0.5; u.dy = f[1] + 0.5; u.hx = u.dx; u.hy = u.dy; }
-    if (b.o === 0 && gr.ids.length >= GSIZE) { gr.formed = true; b.grp = 0; g.ev.push({ k: 'group', gid: gr.id, tick: g.tick }); }
     return u;
   }
   function trainTick(g, b) {
-    if (b.q > 0) { if (--b.q === 0) spawnSoldier(g, b, BT[b.k].train); return; }
-    if (!b.on || g.milN[0] + (g.trainingN || 0) >= ARMY_CAP) return;
-    const k = BT[b.k].train, c = UT[k].cost;
-    if (!canAfford(g, c)) return;
-    pay(g, c, 1); b.q = UT[k].train;
+    if (b.todo <= 0) return;
+    if (--b.q > 0) return;
+    const k = b.kq || BT[b.k].train, n = b.o === 0 ? GSIZE - b.todo : 0;
+    const u = spawnSoldier(g, b, k, n);
+    if (b.o === 1) { const ai = g.ai; u.hx = ai.rally[0] + 0.5 + ((u.id % 5) - 2) * 0.8; u.hy = ai.rally[1] + 0.5 + ((u.id % 3) - 1) * 0.8; u.dx = u.hx; u.dy = u.hy; }
+    b.todo--;
+    if (b.todo > 0) b.q = unitTicks(b, k);
+    else { b.q = 0; if (b.o === 0 && b.slot) g.ev.push({ k: 'group', n: b.slot, tick: g.tick }); b.slot = 0; }
   }
 
-  // ---- enemy AI: same rules for buildings and units; its economy is abstract points that grow with its producer buildings ----
-  const AI_PLAN = [['timber', 15], ['hunter', 30], ['miner', 50], ['forester', 75], ['barracks', 100], ['tower', 150], ['archery', 190], ['tower', 260], ['barracks', 330], ['tower', 400], ['miner', 480], ['archery', 540]];
+  // ---- enemy AI: the same rules as yours. It has workers and carriers, pays real costs from its own stock and places buildings by the same placement rules ----
+  // [building, earliest second, miner mode]
+  const AI_PLAN = [['timber', 5], ['hunter', 25], ['miner', 45, 0], ['timber', 70], ['forester', 95], ['barracks', 110], ['miner', 140, 1], ['tower', 175], ['hunter', 205], ['store', 235], ['archery', 265], ['tower', 305], ['timber', 335], ['barracks', 385], ['tower', 435], ['miner', 480, 0], ['archery', 540], ['store', 600], ['tower', 660]];
   function initAI(g) {
     const E = g.tcs[1], dm = g.dm;
     const first = dm < 1 ? 270 : dm > 1 ? 170 : 210;
     const rc = [Math.round(E.cx - 8), Math.round(E.cy + 8)];
-    g.ai = { pts: 30, slots: AI_PLAN.map(p => ({ k: p[0], at: p[1] * TPS, id: 0 })), nextWave: first * TPS, n: 0, strong: false, heavy: 0, qn: 0, rally: rc, waveGroups: [] };
+    g.ai = { slots: AI_PLAN.map(p => ({ k: p[0], at: p[1] * TPS, mode: p[2] | 0, id: 0 })), nextWave: first * TPS, nextUp: 260 * TPS, n: 0, strong: false, heavy: 0, rally: rc };
   }
-  function aiCost(k) { const c = BT[k].cost; return (c[0] + c[1] + c[2] + c[3]) * 0.8; }
-  function aiPlace(g, k) {
-    const E = g.tcs[1], d = BT[k];
-    for (let r = 4; r <= 18; r++) {
-      const cand = [];
-      for (let dy = -r - 1; dy <= r + 1; dy++) for (let dx = -r - 1; dx <= r + 1; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-        const x = Math.round(E.cx + dx - d.w / 2), y = Math.round(E.cy + dy - d.h / 2);
-        if (!placeError(g, 1, k, x, y, true)) cand.push([x, y]);
-      }
-      if (cand.length) return cand[(g.rng() * cand.length) | 0];
+  function reachOf(g, o, cx, cy, margin) {       // is a finished storage of o close enough to collect from a building at (cx, cy)?
+    for (const b of g.bl) { if (b.dead || b.o !== o || !b.done || !BT[b.k].store) continue; const dx = b.cx - cx, dy = b.cy - cy, R = BT[b.k].R - margin; if (dx * dx + dy * dy <= R * R) return true; }
+    return false;
+  }
+  function aiPlace(g, e) {
+    const E = g.tcs[1], P = g.tcs[0], k = e.k, d = BT[k], prod = !!d.job && d.job !== 'plant';
+    let best = null, bs = 1e18, pcx = 0, pcy = 0, pn = 0;
+    if (k === 'store') { for (const b of g.bl) if (!b.dead && b.o === 1 && b.done && BT[b.k].prod != null) { pcx += b.cx; pcy += b.cy; pn++; } }
+    if (!pn) { pcx = E.cx; pcy = E.cy; } else { pcx /= pn; pcy /= pn; }
+    const vx = P.cx - E.cx, vy = P.cy - E.cy, vl = Math.sqrt(vx * vx + vy * vy) || 1;
+    const tx = E.cx + vx / vl * (k === 'tower' ? 9 + (g.ai.n < 4 ? 0 : 3) : 7), ty = E.cy + vy / vl * (k === 'tower' ? 9 + (g.ai.n < 4 ? 0 : 3) : 7);
+    const R = 22;
+    for (let y = Math.max(2, Math.floor(E.cy - R)); y < Math.min(g.N - 3, E.cy + R); y++) for (let x = Math.max(2, Math.floor(E.cx - R)); x < Math.min(g.N - 3, E.cx + R); x++) {
+      if (placeError(g, 1, k, x, y, true)) continue;
+      const cx = x + d.w / 2, cy = y + d.h / 2;
+      let sc;
+      if (prod || k === 'forester') {
+        if (!reachOf(g, 1, cx, cy, 1.5)) continue;
+        if (k === 'miner' && countNear(g, cx, cy, d.rad, (gg, i) => gg.ter[i] === (e.mode ? ORE : ROCK)) < 2) continue;
+        const dx = cx - E.cx, dy = cy - E.cy; sc = dx * dx + dy * dy - 9 * (k === 'forester' ? 0 : countNear(g, cx, cy, d.rad, k === 'timber' ? isTree : k === 'hunter' ? isWood : (gg, i) => gg.ter[i] === (e.mode ? ORE : ROCK)));
+      } else if (k === 'store') { const dx = cx - pcx, dy = cy - pcy; sc = dx * dx + dy * dy; }
+      else { const dx = cx - tx, dy = cy - ty; sc = dx * dx + dy * dy; }
+      sc += hash2(x, y, g.seed) * 6;
+      if (sc < bs) { bs = sc; best = [x, y]; }
     }
-    return null;
+    return best;
   }
   function aiTick(g) {
-    const ai = g.ai, dm = g.dm, tick = g.tick;
+    const ai = g.ai, tick = g.tick, rs = g.rs[1];
     if (g.tcs[1].dead) return;
-    // economy
-    let prod = 0; for (const b of g.bl) if (!b.dead && b.o === 1 && b.done && BT[b.k].job) prod++;
-    ai.pts += (0.7 + 0.22 * Math.min(prod, 6)) * dm * DT;
     // buildings
     if (tick % 15 === 0) {
       for (const e of ai.slots) {
         if (e.id || tick < e.at) continue;
-        const c = aiCost(e.k); if (ai.pts < c) break;
-        const p = aiPlace(g, e.k); if (!p) { e.at = tick + 300; continue; }
-        ai.pts -= c; e.id = addBuilding(g, 1, e.k, p[0], p[1], false).id; break;
+        const d = BT[e.k]; if (!canAfford(g, d.cost, 1)) break;
+        const p = aiPlace(g, e); if (!p) { e.at = tick + 300; continue; }
+        pay(g, d.cost, 1, 1); const b = addBuilding(g, 1, e.k, p[0], p[1], false); e.id = b.id;
+        if (e.k === 'miner') { b.mode = e.mode; b.ot = e.mode ? OR : ST; }
+        break;
       }
     }
-    // training
+    // due: a building the plan wants now and the AI cannot pay yet, so it does not spend its money on soldiers
     let due = false; for (const e of ai.slots) if (!e.id && tick >= e.at) { due = true; break; }
+    // upgrades: now and then the least upgraded building of a kind gets its next level
+    if (tick >= ai.nextUp && !due) {
+      const order = ['timber', 'miner', 'hunter', 'barracks', 'archery', 'store', 'tower'], cap = Math.min(MAXLV, 1 + Math.floor(tick / TPS / 150));
+      let pick = null;
+      for (const k of order) { for (const b of g.bl) if (!b.dead && b.o === 1 && b.done && b.k === k && b.lv < cap && (!pick || b.lv < pick.lv)) pick = b; if (pick) break; }
+      if (pick) { const c = upCost(pick); if (canAfford(g, c, 1)) { pay(g, c, 1, 1); pick.lv++; ai.nextUp = tick + Math.floor(75 * TPS / g.dm); } }
+      else ai.nextUp = tick + 30 * TPS;
+    }
+    // training and shooting
     for (const b of g.bl) {
       if (b.dead || b.o !== 1 || !b.done) continue;
       const d = BT[b.k];
       if (d.shoot) shootTick(g, b);
       if (!d.train) continue;
-      if (b.q > 0) { if (--b.q === 0) { const k = b.kq || d.train; b.kq = 0; const u = spawnSoldier(g, b, k); u.hx = ai.rally[0] + 0.5 + ((u.id % 5) - 2) * 0.8; u.hy = ai.rally[1] + 0.5 + ((u.id % 3) - 1) * 0.8; u.dx = u.hx; u.dy = u.hy; g.milN[1]++; } continue; }
+      if (b.todo > 0) { trainTick(g, b); continue; }
       if ((tick + b.id) % 30 !== 0) continue;
-      let gar = 0; for (const u of g.un) if (u.o === 1 && !UT[u.k].civ && !u.raid) gar++;
+      let gar = 0, q = 0; for (const u of g.un) if (u.o === 1 && !UT[u.k].civ && !u.raid) gar++;
+      for (const x of g.bl) if (!x.dead && x.o === 1) q += x.todo;
       if (due && gar >= 3) continue;                    // save up for a building that is due
-      const cap = Math.max(26 + 3 * ai.n, ai.strong ? Math.floor((3 + 2 * (ai.n + 1)) * dm * 1.9) + 4 : 0);
-      if (gar + (ai.qn || 0) >= cap) continue;
+      const cap = Math.max(26 + 3 * ai.n, ai.strong ? Math.floor((3 + 2 * (ai.n + 1)) * g.dm * 1.9) + 4 : 0);
+      if (gar + q >= cap) continue;
       let k = d.train;
       if (ai.strong && b.k === 'barracks' && ai.heavy < 5 + ai.n) k = 'k';
-      const c = UT[k].pts; if (ai.pts < c) continue;
-      ai.pts -= c; b.q = UT[k].train; b.kq = k; if (k === 'k') ai.heavy++;
+      const c = UT[k].cost; if (!canAfford(g, c, 1)) continue;
+      pay(g, c, 1, 1); b.todo = 1; b.kq = k; b.q = unitTicks(b, k); if (k === 'k') ai.heavy++;
     }
     // waves
     if (tick >= ai.nextWave) launchWave(g);
@@ -720,13 +821,11 @@
     const send = pool.slice(0, sz);
     ai.n = n;
     if (send.length) {
-      const gr = { id: g.nid++, o: 1, b: 0, ids: send.map(u => u.id), formed: true, dest: null, k: 's' };
-      g.groups.push(gr); for (const u of send) u.grp = gr.id;
       // first three waves go for the nearest building, later ones alternate between the town center and the nearest building
       let tb = (n > 3 && n % 2 === 0) ? g.tcs[0] : nearestEnemyBuilding(g, 1, g.tcs[1].cx, g.tcs[1].cy);
       if (!tb || tb.dead) tb = g.tcs[0];
       const f = nearestFree(g, Math.floor(tb.cx), Math.floor(tb.y + tb.h), 6) || [Math.floor(tb.cx), Math.floor(tb.cy)];
-      moveGroup(g, gr, f[0], f[1], true);
+      moveGroup(g, send.map(u => u.id), f[0], f[1], true);
       for (const u of send) u.hx = -1;
       if (ai.strong) ai.heavy = 0;
     }
@@ -767,7 +866,7 @@
   // ---- tick ----
   function tick(g) {
     if (g.over) return;
-    g.pbud = 10;
+    g.pbud[0] = 10; g.pbud[1] = 10;
     // saplings
     for (let k = g.sap.length - 1; k >= 0; k--) {
       const s = g.sap[k];
@@ -777,18 +876,16 @@
         g.sap[k] = g.sap[g.sap.length - 1]; g.sap.pop();
       }
     }
-    // herds regrow slowly; hunters always leave two animals, so a herd is never wiped out
-    if (g.tick % 120 === 0) { const h = g.herd; for (let i = 0; i < h.length; i++) if (h[i] >= 2 && h[i] < HERD_MAX) h[i]++; }
     // buildings
     let training = 0;
     for (const b of g.bl) {
       if (b.dead) continue;
       if (!b.done) { if (--b.ct <= 0) onDone(g, b); continue; }
       const d = BT[b.k];
-      if (d.crew && b.o === 0) { const alive = b.crew.length; let n = 0; for (const id of b.crew) { const u = g.ent.get(id); if (u && u.hp > 0) n++; } if (n < alive) { b.crew = b.crew.filter(id => { const u = g.ent.get(id); return u && u.hp > 0; }); } if (b.crew.length < d.crew) { if (++b.rt >= 450) { b.rt = 0; spawnCrew(g, b); } } else b.rt = 0; }
+      if (d.crew) { const alive = b.crew.length; let n = 0; for (const id of b.crew) { const u = g.ent.get(id); if (u && u.hp > 0) n++; } if (n < alive) { b.crew = b.crew.filter(id => { const u = g.ent.get(id); return u && u.hp > 0; }); } if (b.crew.length < d.crew) { if (++b.rt >= 450) { b.rt = 0; spawnCrew(g, b); } } else b.rt = 0; }
       if (b.o === 0) {
         if (d.shoot) shootTick(g, b);
-        if (d.train) { trainTick(g, b); if (b.q > 0) training++; }
+        if (d.train) { trainTick(g, b); training += b.todo; }
       }
     }
     g.trainingN = training;
@@ -808,11 +905,10 @@
       for (const u of un) {
         if (u.hp > 0) { keep.push(u); continue; }
         g.ent.delete(u.id);
-        if (u.grp) { const gr = findGroup(g, u.grp); if (gr) gr.ids = gr.ids.filter(id => id !== u.id); }
+        if (u.sl) { const a = g.slots[u.sl - 1], i = a.indexOf(u.id); if (i >= 0) a.splice(i, 1); }
         if (u.k === 'c') { for (const b of g.bl) if (b.rsv === u.id) b.rsv = 0; }
       }
       g.un = keep;
-      g.groups = g.groups.filter(gr => gr.ids.length || !gr.formed);
     }
     let m0 = 0, m1 = 0; for (const u of g.un) if (!UT[u.k].civ) { if (u.o === 0) m0++; else m1++; }
     g.milN[0] = m0; g.milN[1] = m1;
@@ -832,26 +928,35 @@
   function score(g) { return scoreParts(g).total; }
   const KC = { timber: 't', forester: 'f', hunter: 'h', miner: 'm', store: 's', barracks: 'b', archery: 'a', tower: 'w' };
   const CK = {}; for (const k in KC) CK[KC[k]] = k;
+  const t36 = v => (v | 0).toString(36);
   function encodeReplay(g, name) {
     const mv = g.moves.map(([t, a]) => {
       const T = t.toString(36) + ':';
-      if (a.a === 'b') return T + 'b' + KC[a.k] + a.x.toString(36) + ',' + a.y.toString(36);
-      if (a.a === 'm') return T + 'm' + a.gid.toString(36) + ',' + (a.x | 0).toString(36) + ',' + (a.y | 0).toString(36);
-      return T + a.a + (a.id).toString(36);
+      switch (a.a) {
+        case 'b': return T + 'b' + KC[a.k] + t36(a.x) + ',' + t36(a.y);
+        case 'm': return T + 'm' + t36(a.s) + ',' + t36(a.x) + ',' + t36(a.y);
+        case 'y': return T + 'y' + t36(a.id) + ',' + t36(a.x) + ',' + t36(a.y);
+        case 'g': return T + 'g' + t36(a.s) + ',' + t36(a.id);
+        case 'c': return T + 'c' + t36(a.s);
+        default: return T + a.a + t36(a.id);
+      }
     });
-    return 'CS1.' + g.seed.toString(36) + '.' + name + '.' + g.tick.toString(36) + '.' + g.difficulty + '.' + g.size + '.' + mv.join('_');
+    return 'CS2.' + g.seed.toString(36) + '.' + name + '.' + g.tick.toString(36) + '.' + g.difficulty + '.' + g.size + '.' + mv.join('_');
   }
   function decodeReplay(code) {
     const p = String(code || '').trim().split('.');
-    if (p.length !== 7 || p[0] !== 'CS1') return null;
+    if (p.length !== 7 || p[0] !== 'CS2') return null;
     const seed = parseInt(p[1], 36), end = parseInt(p[3], 36);
     if (!isFinite(seed) || !isFinite(end) || !DIFFICULTY[p[4]] || !SIZES[p[5]] || !/^[A-Za-z0-9]{1,12}$/.test(p[2])) return null;
-    const ev = [];
+    const ev = [], P = v => parseInt(v, 36);
     if (p[6]) for (const tok of p[6].split('_')) {
       let m;
-      if ((m = /^([0-9a-z]+):b([a-z])([0-9a-z]+),([0-9a-z]+)$/.exec(tok))) { if (!CK[m[2]]) return null; ev.push([parseInt(m[1], 36), { a: 'b', k: CK[m[2]], x: parseInt(m[3], 36), y: parseInt(m[4], 36) }]); }
-      else if ((m = /^([0-9a-z]+):m([0-9a-z]+),([0-9a-z]+),([0-9a-z]+)$/.exec(tok))) ev.push([parseInt(m[1], 36), { a: 'm', gid: parseInt(m[2], 36), x: parseInt(m[3], 36), y: parseInt(m[4], 36) }]);
-      else if ((m = /^([0-9a-z]+):([drpo])([0-9a-z]+)$/.exec(tok))) ev.push([parseInt(m[1], 36), { a: m[2], id: parseInt(m[3], 36) }]);
+      if ((m = /^([0-9a-z]+):b([a-z])([0-9a-z]+),([0-9a-z]+)$/.exec(tok))) { if (!CK[m[2]]) return null; ev.push([P(m[1]), { a: 'b', k: CK[m[2]], x: P(m[3]), y: P(m[4]) }]); }
+      else if ((m = /^([0-9a-z]+):m([0-9a-z]+),([0-9a-z]+),([0-9a-z]+)$/.exec(tok))) ev.push([P(m[1]), { a: 'm', s: P(m[2]), x: P(m[3]), y: P(m[4]) }]);
+      else if ((m = /^([0-9a-z]+):y([0-9a-z]+),([0-9a-z]+),([0-9a-z]+)$/.exec(tok))) ev.push([P(m[1]), { a: 'y', id: P(m[2]), x: P(m[3]), y: P(m[4]) }]);
+      else if ((m = /^([0-9a-z]+):g([0-9a-z]+),([0-9a-z]+)$/.exec(tok))) ev.push([P(m[1]), { a: 'g', s: P(m[2]), id: P(m[3]) }]);
+      else if ((m = /^([0-9a-z]+):c([0-9a-z]+)$/.exec(tok))) ev.push([P(m[1]), { a: 'c', s: P(m[2]) }]);
+      else if ((m = /^([0-9a-z]+):([doteux])([0-9a-z]+)$/.exec(tok))) ev.push([P(m[1]), { a: m[2], id: P(m[3]) }]);
       else return null;
     }
     return { seed, end, name: p[2], difficulty: p[4], size: p[5], events: ev };
@@ -866,19 +971,19 @@
   }
   function hash(g) {
     let h = 0; const add = v => { h = (Math.imul(h, 31) + Math.round(v * 1000)) | 0; };
-    add(g.tick); for (let i = 0; i < 4; i++) add(g.res[i]); add(g.kills); add(g.bkills);
-    for (const u of g.un) { add(u.x); add(u.y); add(u.hp); }
-    for (const b of g.bl) if (!b.dead) { add(b.x); add(b.y); add(b.hp); add(b.out); }
+    add(g.tick); for (let i = 0; i < 4; i++) { add(g.rs[0][i]); add(g.rs[1][i]); } add(g.kills); add(g.bkills);
+    for (const u of g.un) { add(u.x); add(u.y); add(u.hp); add(u.sl); }
+    for (const b of g.bl) if (!b.dead) { add(b.x); add(b.y); add(b.hp); add(b.out); add(b.lv); add(b.todo); }
     return h;
   }
 
   const RANKS = [{ name: 'Emperor', stars: 4 }, { name: 'Duke', stars: 3 }, { name: 'Settler', stars: 2 }];
   const rankOf = place => place === 1 ? RANKS[0] : place <= 3 ? RANKS[1] : RANKS[2];
   const unitsOf = (g, o) => g.un.filter(u => u.o === o && !UT[u.k].civ);
-  const groupsOf = (g, o) => g.groups.filter(gr => gr.o === o && gr.ids.length);
 
-  const api = { VERSION, TPS, DT, SIZES, DIFFICULTY, RNAME, GSIZE, ARMY_CAP, GRASS, WATER, ROCK, ORE, TREE, SAP, TREE_WOOD, HERD_MAX, SCORE, BT, BORDER, UT, START_RES,
-    newGame, tick, act, apply, placeError, resNear, canAfford, findGroup, moveGroup, scoreParts, score, secs, encodeReplay, decodeReplay, newReplay, replayTick, hash, rankOf, RANKS,
-    mulberry32, rectDist, unitsOf, groupsOf, rallyOf, astar, nearestFree, addBuilding, addUnit, connected, aiCost, nearestEnemyBuilding, setBlk };
+  const api = { VERSION, TPS, DT, SIZES, DIFFICULTY, RNAME, GSIZE, ARMY_CAP, GRASS, WATER, ROCK, ORE, TREE, SAP, TREE_WOOD, SCORE, BT, BORDER, UT, START_RES,
+    newGame, tick, act, apply, placeError, resNear, canAfford, moveGroup, scoreParts, score, secs, encodeReplay, decodeReplay, newReplay, replayTick, hash, rankOf, RANKS,
+    mulberry32, rectDist, unitsOf, rallyOf, astar, nearestFree, addBuilding, addUnit, connected, nearestEnemyBuilding, setBlk,
+    MAXLV, WOOD_MIN, woodMap, isWood, upCost, repairCost, unitTicks, slotIds, freeSlot, bmult, lvMul, setSlot, reachOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Sim = api;
 })(typeof self !== 'undefined' ? self : this);

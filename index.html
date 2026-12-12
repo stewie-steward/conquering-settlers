@@ -35,7 +35,7 @@
   #toast div.bad { border-color:#ef4444; color:#fca5a5; }
   #toast div.good { border-color:#4ade80; color:#bbf7d0; }
   #rtag { position:absolute; left:0; right:0; top:4px; text-align:center; color:var(--gold); font-weight:700; font-size:12px; letter-spacing:1px; pointer-events:none; display:none; text-shadow:0 0 4px #000; }
-  #panel { height:142px; flex:none; padding:6px 0 4px; display:flex; flex-direction:column; gap:5px; width:100%; max-width:980px; margin:0 auto; overflow:hidden; }
+  #panel { height:164px; flex:none; padding:6px 0 4px; display:flex; flex-direction:column; gap:5px; width:100%; max-width:980px; margin:0 auto; overflow:hidden; }
   #panel .hint { color:var(--muted); font-size:12px; line-height:1.25; padding:0 4px; }
   #panel .ttl { display:flex; justify-content:space-between; align-items:baseline; font-weight:700; padding:0 2px; gap:8px; }
   #panel .ttl small { color:var(--muted); font-weight:500; font-size:12px; text-align:right; }
@@ -43,7 +43,7 @@
   #panel .scroll::-webkit-scrollbar { height:4px; }
   .btn { background:var(--panel); border:2px solid transparent; color:var(--text); border-radius:10px; padding:4px 8px; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; font:inherit; cursor:pointer; text-align:left; flex:none; min-width:78px; min-height:46px; }
   .btn b { font-size:13px; white-space:nowrap; }
-  .btn .c { color:var(--gold); font-weight:700; font-size:12px; white-space:nowrap; }
+  .btn .c { font-weight:700; font-size:12px; white-space:nowrap; }
   .btn small { color:var(--muted); font-size:10px; line-height:1.1; margin-top:1px; white-space:nowrap; }
   .btn.poor { opacity:.45; }
   .btn.act { border-color:var(--gold); }
@@ -51,7 +51,12 @@
   .btn.go { background:#1d4ed8; }
   .chip { background:var(--panel); border:2px solid transparent; color:var(--text); border-radius:16px; padding:3px 10px; font:inherit; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap; flex:none; }
   .chip.on { border-color:var(--gold); color:var(--gold); }
-  .chip.forming { color:var(--muted); }
+  .chip.empty { color:var(--muted); opacity:.7; }
+  .chip b { color:inherit; margin-right:3px; }
+  .sw { display:inline-block; width:10px; height:10px; border-radius:3px; border:1px solid rgba(0,0,0,.5); vertical-align:-1px; margin-right:2px; }
+  .rc { white-space:nowrap; font-weight:700; margin-right:5px; color:#f1f5f9; }
+  .rc.no { color:#fca5a5; }
+  .chips { display:flex; gap:6px; flex:none; }
   #settings { position:fixed; inset:0; overflow-y:auto; display:none; align-items:center; justify-content:safe center; flex-direction:column; gap:14px; background:rgba(8,12,18,.92); text-align:center; z-index:5; padding:20px 0; }
   #settings h1 { margin:0; font-size:30px; }
   #settings .card { width:min(340px,92vw); background:var(--panel); border-radius:14px; padding:14px 16px; text-align:left; font-size:14px; }
@@ -86,7 +91,7 @@
   #board .r .cp svg { width:16px; height:16px; }
   #board .r .cp.ok { color:#4ade80; }
   #board .r .pl { grid-column:4; grid-row:1; width:26px; height:26px; background:none; border:0; color:var(--p); font-size:15px; padding:0; cursor:pointer; }
-  #rbar { display:none; grid-template-columns:auto auto auto auto 1fr auto; gap:6px; padding:6px 0; align-items:center; height:142px; align-content:start; }
+  #rbar { display:none; grid-template-columns:auto auto auto auto 1fr auto; gap:6px; padding:6px 0; align-items:center; height:164px; align-content:start; }
   #rbar button { background:var(--panel); color:var(--text); border:2px solid transparent; border-radius:10px; height:44px; min-width:44px; padding:0 10px; font:inherit; font-weight:700; cursor:pointer; }
   #rbar button.on { border-color:var(--gold); color:var(--gold); }
   #rbar .tmr { text-align:right; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; }
@@ -110,7 +115,7 @@
   <div class="card"><div class="top"><span>Difficulty (enemy strength)</span><b id="diffV">100%</b></div><div class="seg" id="diffSeg"></div><small>Scales the enemy's income and the size of its attack waves, and your score. Applies to the next game.</small></div>
   <div class="card"><div class="top"><span>Map size</span><b id="sizeV"></b></div><div class="seg" id="sizeSeg"></div><small>A bigger map is a longer way to the enemy. Applies to the next game.</small></div>
   <div class="card"><div class="top"><label for="nameIn">Name</label></div><input id="nameIn" type="text" maxlength="12" value="Settler" autocomplete="off" autocapitalize="words" spellcheck="false"><small>Shown on the leaderboard and in replay codes (letters and digits).</small></div>
-  <div class="card"><div class="top"><span>Replay</span></div><button class="mini" id="rLoadBtn">Load replay</button><div id="rLoad" style="display:none"><textarea id="rCode" placeholder="Paste a replay code (CS1.&hellip;)" autocomplete="off" spellcheck="false"></textarea><div id="err"></div><div class="cardbtns"><button class="mini" id="rGo">Watch</button></div></div></div>
+  <div class="card"><div class="top"><span>Replay</span></div><button class="mini" id="rLoadBtn">Load replay</button><div id="rLoad" style="display:none"><textarea id="rCode" placeholder="Paste a replay code (CS2.&hellip;)" autocomplete="off" spellcheck="false"></textarea><div id="err"></div><div class="cardbtns"><button class="mini" id="rGo">Watch</button></div></div></div>
   <div class="card"><div class="top"><span>New game</span></div><button class="mini" id="restart">Restart now</button><small>Abandons the running game (it is not scored). The running game is saved on this device, so you can close the app and come back.</small></div>
   <div class="card"><div class="top"><span>Device info</span></div><button class="mini" id="infoBtn">Show</button><div id="info" style="display:none"></div><small>For bug reports: screenshot this if the layout looks wrong.</small></div>
   <button class="go" id="resume">Resume game</button>
@@ -202,7 +207,7 @@
   // ---------- leaderboard ----------
   let board = []; const BOARD_MAX = 20;
   try { const raw = JSON.parse(localStorage.getItem('settlers-board') || '[]'); board = Array.isArray(raw) ? raw.filter(r => r && typeof r.score === 'number' && typeof r.id === 'number') : [];
-    for (const r of board) if (r.code && !/^CS1\./.test(r.code)) r.code = null; } catch (e) { board = []; }
+    for (const r of board) if (r.code && !/^CS2\./.test(r.code)) r.code = null; } catch (e) { board = []; }
   const trimBoard = () => { if (board.length > BOARD_MAX) board = board.sort((a, b) => b.score - a.score).slice(0, BOARD_MAX); };
   trimBoard();
   const saveBoard = () => { try { localStorage.setItem('settlers-board', JSON.stringify(board)); } catch (e) {} };
@@ -280,18 +285,18 @@
       document.getElementById('msgP').textContent = 'Rebuilding your game… ' + Math.floor(r.g.tick / sv.tick * 100) + '%';
       if (more) { setTimeout(step, 0); return; }
       g = r.g; g.moves = sv.moves.slice(); g.ev.length = 0; pname = cleanName(sv.name || pname);
-      acc = 0; sel = null; mode = null; msg.style.display = 'none'; document.getElementById('again').style.display = ''; setPause('load', false); setPause('cfg', true); settings.style.display = 'flex';
+      acc = 0; sel = null; mode = null; rallyFor = null; msg.style.display = 'none'; document.getElementById('again').style.display = ''; setPause('load', false); setPause('cfg', true); settings.style.display = 'flex';
       centerOn(g.tcs[0].cx, g.tcs[0].cy); mmKey = -1; renderPanel(true);
     })();
   }
 
   // ---------- game / replay ----------
-  let g, rep = null, liveG = null, acc = 0, sel = null, mode = null, last = 0;
+  let g, rep = null, liveG = null, acc = 0, sel = null, mode = null, last = 0, rallyFor = null;
   function start() {
-    g = S.newGame({ difficulty, size: mapSize }); acc = 0; sel = null; mode = null; clearSave(); mmKey = -1;
+    g = S.newGame({ difficulty, size: mapSize }); acc = 0; sel = null; mode = null; rallyFor = null; clearSave(); mmKey = -1;
     msg.style.display = 'none'; setPause('end', false); setPause('board', false);
     centerOn(g.tcs[0].cx, g.tcs[0].cy); toasts.length = 0; renderPanel(true);
-    flash('Build a timber camp, a hunter and a miner first. Storage and carriers bring the goods home.', 6);
+    flash('Build a timber camp, a hunter in a wood and a miner first. Storage and carriers bring the goods home.', 6);
   }
   const rbar = document.getElementById('rbar'), rPlay = document.getElementById('rPlay'), rTime = document.getElementById('rTime');
   const rLoad = document.getElementById('rLoad'), rCode = document.getElementById('rCode'), rErr = document.getElementById('err');
@@ -327,9 +332,9 @@
   const toasts = [], toastEl = document.getElementById('toast');
   function flash(t, dur, cls) { toasts.push({ t, left: dur || 2.4, cls: cls || '' }); if (toasts.length > 4) toasts.shift(); renderToasts(); }
   function renderToasts() { toastEl.innerHTML = toasts.map(x => '<div class="' + x.cls + '">' + esc(x.t) + '</div>').join(''); }
-  const ERR = { res: 'Not enough resources', blocked: 'Cannot build here', far: 'Too far from your buildings', enemy: 'Too close to the enemy', edge: 'Too close to the map edge', none: 'Not possible', over: 'The game is over' };
+  const ERR = { res: 'Not enough resources', busy: 'Already recruiting a group', cap: 'The army is at its limit (60)', recent: 'Under fire: wait a few seconds', blocked: 'Cannot build here', far: 'Too far from your buildings', enemy: 'Too close to the enemy', edge: 'Too close to the map edge', none: 'Not possible', over: 'The game is over' };
   function errText(e, k) {
-    if (e === 'nores') { return k === 'timber' ? 'Needs trees within 9 tiles' : k === 'hunter' ? 'Needs a herd within 11 tiles' : 'Needs rock within 7 tiles'; }
+    if (e === 'nores') { return k === 'timber' ? 'Needs trees within 9 tiles' : k === 'hunter' ? 'Needs a wood (6+ trees together) within 9 tiles' : 'Needs rock within 7 tiles'; }
     return ERR[e] || 'Not possible';
   }
   function handleEvents() {
@@ -337,7 +342,7 @@
       const e = g.ev.shift();
       if (e.k === 'wave') flash(e.strong ? 'STRONG enemy wave (' + e.size + ' soldiers) is on its way!' : 'Enemy attack wave ' + e.n + ': ' + e.size + ' soldiers are coming', 5, 'bad');
       else if (e.k === 'lost') { flash('A building was destroyed', 3, 'bad'); }
-      else if (e.k === 'group') flash('A soldier group is ready', 2.5, 'good');
+      else if (e.k === 'group') flash('Group ' + e.n + ' is ready', 2.5, 'good');
       else if (e.k === 'built') flash('Building finished', 1.6, 'good');
     }
   }
@@ -370,14 +375,14 @@
   }
   cv.addEventListener('pointerup', ev => endPtr(ev, false));
   cv.addEventListener('pointercancel', ev => endPtr(ev, true));
-  cv.addEventListener('contextmenu', ev => { ev.preventDefault(); if (sel && sel.t === 'g' && !rep) { const w = toWorld(ev.clientX, ev.clientY); cmdMove(w[0], w[1]); } });
+  cv.addEventListener('contextmenu', ev => { ev.preventDefault(); if (sel && sel.t === 's' && !rep) { const w = toWorld(ev.clientX, ev.clientY); cmdMove(w[0], w[1]); } });
   cv.addEventListener('wheel', ev => { ev.preventDefault(); const r = cv.getBoundingClientRect(); setZoom(T * (ev.deltaY < 0 ? 1.15 : 1 / 1.15), ev.clientX - r.left, ev.clientY - r.top); }, { passive: false });
   const keys = {};
   window.addEventListener('keydown', ev => {
     if (/INPUT|TEXTAREA/.test((ev.target || {}).tagName || '')) return;
     keys[ev.key.toLowerCase()] = true;
-    if (ev.key === 'Escape') { mode = null; sel = null; renderPanel(true); }
-    const n = +ev.key; if (n >= 1 && n <= S.BORDER.length && !rep && g && !g.over && !paused) { beginPlace(S.BORDER[n - 1]); }
+    if (ev.key === 'Escape') { mode = null; sel = null; rallyFor = null; renderPanel(true); }
+    const n = +ev.key; if (n >= 1 && n <= 5 && !rep && g && !g.over && !paused) { mode = null; rallyFor = null; sel = { t: 's', n: n - 1 }; renderPanel(true); }
   });
   window.addEventListener('keyup', ev => { keys[ev.key.toLowerCase()] = false; });
   function keyPan(dt) {
@@ -396,10 +401,10 @@
   // what was tapped
   function ownBuildingAt(x, y) { for (const b of g.bl) if (!b.dead && b.o === 0 && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return b; return null; }
   function anyBuildingAt(x, y) { for (const b of g.bl) if (!b.dead && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return b; return null; }
-  function ownGroupAt(x, y) {
+  function ownSoldierAt(x, y) {
     let best = null, bd = 0.9 * 0.9;
-    for (const u of g.un) { if (u.o !== 0 || !u.grp || u.hp <= 0) continue; const dx = u.x - x, dy = u.y - y, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = u; } }
-    return best ? S.findGroup(g, best.grp) : null;
+    for (const u of g.un) { if (u.o !== 0 || UT[u.k].civ || u.hp <= 0) continue; const dx = u.x - x, dy = u.y - y, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = u; } }
+    return best;
   }
   function placeAt(wx, wy) {
     const d = BT[mode.k]; mode.x = Math.floor(wx - d.w / 2 + 0.5); mode.y = Math.floor(wy - d.h / 2 + 0.5);
@@ -413,26 +418,35 @@
       if (same && !mode.err) { confirmPlace(); return; }
       placeAt(w[0], w[1]); renderPanel(true); return;
     }
-    if (sel && sel.t === 'g') {
-      const gr = S.findGroup(g, sel.id), tg = ownGroupAt(w[0], w[1]);
-      if (tg && (!gr || tg.id !== gr.id)) { sel = { t: 'g', id: tg.id }; renderPanel(true); return; }
-      const ob = ownBuildingAt(x, y);
-      if (ob && !(gr && gr.dest)) { /* fall through to select the building */ } else { cmdMove(w[0], w[1]); return; }
+    if (rallyFor) {
+      const b = g.ent.get(rallyFor); rallyFor = null;
+      if (b && !b.dead) { const e = S.act(g, { a: 'y', id: b.id, x, y }); if (e) flash(errText(e), 1.6, 'bad'); else { mark = { x: x + 0.5, y: y + 0.5, t: 1.2 }; flash('Rally point set', 1.4, 'good'); } }
+      renderPanel(true); return;
     }
-    const grp = ownGroupAt(w[0], w[1]); if (grp) { sel = { t: 'g', id: grp.id }; renderPanel(true); return; }
+    const sd = ownSoldierAt(w[0], w[1]);
+    if (sel && sel.t === 's') {
+      if (sd) {            // a tap on one of your soldiers adds it to / takes it out of the selected group (slots 1-4), or picks its group
+        if (sel.n < 4) { S.act(g, { a: 'g', s: sel.n, id: sd.id }); renderPanel(true); } else if (sd.sl) { sel = { t: 's', n: sd.sl - 1 }; renderPanel(true); }
+        return;
+      }
+      const ob = ownBuildingAt(x, y);
+      if (ob) { sel = { t: 'b', id: ob.id }; renderPanel(true); return; }
+      cmdMove(w[0], w[1]); return;
+    }
+    if (sd) { sel = { t: 's', n: sd.sl ? sd.sl - 1 : 4 }; renderPanel(true); return; }
     const b = ownBuildingAt(x, y); if (b) { sel = { t: 'b', id: b.id }; renderPanel(true); return; }
     sel = null; renderPanel(true);
   }
   function cmdMove(wx, wy) {
-    if (!sel || sel.t !== 'g' || g.over || paused) return;
-    const e = S.act(g, { a: 'm', gid: sel.id, x: Math.floor(wx), y: Math.floor(wy) });
-    if (e) { flash('That group is gone', 1.6, 'bad'); sel = null; renderPanel(true); return; }
+    if (!sel || sel.t !== 's' || g.over || paused) return;
+    const e = S.act(g, { a: 'm', s: sel.n, x: Math.floor(wx), y: Math.floor(wy) });
+    if (e) { flash(sel.n < 4 ? 'No soldiers in this group yet: tap soldiers to add them' : 'You have no soldiers', 2, 'bad'); return; }
     mark = { x: Math.floor(wx) + 0.5, y: Math.floor(wy) + 0.5, t: 1.2 };
   }
   let mark = null;
   function beginPlace(k) {
     if (!g || g.over || paused || rep) return;
-    sel = null; mode = { k, x: null, y: null, err: null };
+    sel = null; rallyFor = null; mode = { k, x: null, y: null, err: null };
     // start at the middle of the screen, or the closest valid place to it
     const cxs = Math.floor(cam.x), cys = Math.floor(cam.y), d = BT[k]; let best = null;
     for (let r = 0; r < 12 && !best; r++) for (let dy = -r; dy <= r && !best; dy++) for (let dx = -r; dx <= r; dx++) {
@@ -456,22 +470,32 @@
   }
 
   // ---------- panel ----------
-  const costStr = c => { const o = []; for (let i = 0; i < 4; i++) if (c[i]) o.push(c[i] + RSH[i]); return o.join(' ') || 'free'; };
-  const costHtml = c => { const o = []; for (let i = 0; i < 4; i++) if (c[i]) o.push('<span style="color:' + (g.res[i] >= c[i] ? '#fbbf24' : '#f87171') + '">' + c[i] + RSH[i] + '</span>'); return o.join(' ') || 'free'; };
+  const sw = i => '<i class="sw" style="background:' + RCOL[i] + '"></i>';
+  // costs are shown with the colour of the resource; red when you cannot pay (chk = false: no check, e.g. a refund)
+  const costHtml = (c, chk) => { const o = []; for (let i = 0; i < 4; i++) if (c[i]) o.push('<span class="rc' + (chk === false || g.res[i] >= c[i] ? '' : ' no') + '">' + sw(i) + c[i] + '</span>'); return o.join('') || '<span class="rc">free</span>'; };
+  const scale = (c, n) => [c[0] * n, c[1] * n, c[2] * n, c[3] * n];
   function btn(html, cls, fn) { const b = document.createElement('button'); b.className = 'btn ' + (cls || ''); b.innerHTML = html; b.onclick = fn; return b; }
   function chip(html, cls, fn) { const b = document.createElement('button'); b.className = 'chip ' + (cls || ''); b.innerHTML = html; b.onclick = fn; return b; }
-  const gName = gr => { const n = gr.ids.length; let s = 0, a = 0, k = 0; for (const id of gr.ids) { const u = g.ent.get(id); if (u) { if (u.k === 's') s++; else if (u.k === 'a') a++; else k++; } } return [s ? s + (s === 1 ? ' sword' : ' swords') : '', a ? a + (a === 1 ? ' archer' : ' archers') : '', k ? k + (k === 1 ? ' knight' : ' knights') : ''].filter(Boolean).join(', '); };
-  let panelSig = '', groupNo = new Map(), nextNo = 1;
-  function gNo(gr) { if (!groupNo.has(gr.id)) groupNo.set(gr.id, nextNo++); return groupNo.get(gr.id); }
+  const gName = ids => { let s = 0, a = 0, k = 0; for (const id of ids) { const u = g.ent.get(id); if (u) { if (u.k === 's') s++; else if (u.k === 'a') a++; else k++; } } return [s ? s + (s === 1 ? ' sword' : ' swords') : '', a ? a + (a === 1 ? ' archer' : ' archers') : '', k ? k + (k === 1 ? ' knight' : ' knights') : ''].filter(Boolean).join(', ') || 'empty'; };
+  let panelSig = '';
+  const bAffordSig = b => { let s = ''; const d = BT[b.k]; if (d.train) s += S.canAfford(g, scale(UT[d.train].cost, S.GSIZE)) ? 'r' : '-'; if (b.lv < S.MAXLV) s += S.canAfford(g, S.upCost(b)) ? 'u' : '-'; if (b.hp < b.mhp) s += S.canAfford(g, S.repairCost(b)) ? 'e' : '-'; return s; };
   function structSig() {
     if (!g) return '';
-    let s = (mode ? 'P' + mode.k + mode.x + ',' + mode.y + mode.err : '') + (sel ? sel.t + sel.id : '') + '|';
+    let s = (mode ? 'P' + mode.k + mode.x + ',' + mode.y + mode.err : '') + (rallyFor ? 'R' + rallyFor : '') + (sel ? sel.t + (sel.id || sel.n) : '') + '|';
     for (const k of S.BORDER) { s += S.canAfford(g, BT[k].cost) ? '1' : '0'; }
-    for (const gr of g.groups) if (gr.o === 0 && gr.ids.length) s += '|' + gr.id + ':' + gr.ids.length + (gr.formed ? 'f' : '');
-    if (sel && sel.t === 'b') { const b = g.ent.get(sel.id); if (b) s += '#' + b.out + ',' + b.q + ',' + b.on + ',' + b.mode + ',' + b.done + ',' + Math.ceil(b.hp / 20) + ',' + b.crew.length + (b.grp ? 'g' + (S.findGroup(g, b.grp) || { ids: [] }).ids.length : ''); }
-    if (sel && sel.t === 'g') { const gr = S.findGroup(g, sel.id); if (gr) s += '#' + gr.ids.length; }
+    for (let i = 0; i < 4; i++) s += '|' + S.slotIds(g, i).length;
+    if (sel && sel.t === 'b') { const b = g.ent.get(sel.id); if (b) s += '#' + b.out + ',' + b.todo + ',' + b.mode + ',' + b.done + ',' + b.lv + ',' + Math.ceil(b.hp / 20) + ',' + b.crew.length + ',' + (g.tick - b.ht < 150 ? 'h' : '') + bAffordSig(b); }
+    if (sel && sel.t === 's') s += '#' + S.slotIds(g, sel.n).length;
     s += '~' + g.milN[0];
     return s;
+  }
+  function slotRow() {
+    const row = document.createElement('div'); row.className = 'scroll';
+    for (let i = 0; i < 5; i++) {
+      const n = S.slotIds(g, i).length, on = sel && sel.t === 's' && sel.n === i;
+      row.appendChild(chip('<b>' + (i < 4 ? i + 1 : 'All') + '</b>' + (n || '&ndash;'), (on ? 'on ' : '') + (n ? '' : 'empty'), () => { mode = null; rallyFor = null; sel = on ? null : { t: 's', n: i }; renderPanel(true); }));
+    }
+    return row;
   }
   function renderPanel(force) {
     if (!g) return;
@@ -480,16 +504,13 @@
     panel.innerHTML = '';
     if (mode) return panelPlace();
     if (sel && sel.t === 'b') { const b = g.ent.get(sel.id); if (b && !b.dead) return panelBuilding(b); sel = null; }
-    if (sel && sel.t === 'g') { const gr = S.findGroup(g, sel.id); if (gr && gr.ids.length) return panelGroup(gr); sel = null; }
-    const h = document.createElement('div'); h.className = 'ttl'; h.innerHTML = '<span>Build</span><small>Army ' + g.milN[0] + '/' + S.ARMY_CAP + ' &middot; tap buildings or groups to select</small>'; panel.appendChild(h);
+    if (sel && sel.t === 's') return panelSlot(sel.n);
+    const h = document.createElement('div'); h.className = 'ttl'; h.innerHTML = '<span>Build</span><small>Army ' + g.milN[0] + '/' + S.ARMY_CAP + ' &middot; tap a building to select it</small>'; panel.appendChild(h);
     const row = document.createElement('div'); row.className = 'scroll';
     S.BORDER.forEach((k, i) => { const d = BT[k]; const b = btn('<b>' + d.name + '</b><span class="c">' + costHtml(d.cost) + '</span>', S.canAfford(g, d.cost) ? '' : 'poor', () => beginPlace(k)); row.appendChild(b); });
     panel.appendChild(row); row.scrollLeft = scl;
-    const gr = document.createElement('div'); gr.className = 'scroll';
-    const list = S.groupsOf(g, 0);
-    if (!list.length) { const t = document.createElement('div'); t.className = 'hint'; t.textContent = 'Barracks and archery train soldiers on their own. Every 5 form a group: tap it, then tap the map to send it there.'; gr.appendChild(t); }
-    for (const x of list) gr.appendChild(chip((x.formed ? 'Group ' + gNo(x) : 'Forming') + ' &middot; ' + gName(x) + (x.formed ? '' : ' (' + x.ids.length + '/' + S.GSIZE + ')'), x.formed ? '' : 'forming', () => { sel = { t: 'g', id: x.id }; renderPanel(true); }));
-    panel.appendChild(gr);
+    const gh = document.createElement('div'); gh.className = 'ttl'; gh.innerHTML = '<span>Soldiers</span><small>4 groups and All &middot; tap one, then the map</small>'; panel.appendChild(gh);
+    panel.appendChild(slotRow());
   }
   function panelPlace() {
     const d = BT[mode.k], ok = !mode.err, poor = !S.canAfford(g, d.cost);
@@ -499,7 +520,7 @@
     if (ok && d.job && d.job !== 'plant') { reach = storageReach(mode.x + d.w / 2, mode.y + d.h / 2) ? '' : ' No storage house or town center in reach: its goods would not be collected.'; }
     t.innerHTML = d.info + (mode.err ? ' <b style="color:#f87171">' + errText(mode.err, mode.k) + '.</b>' : (poor ? ' <b style="color:#f87171">Not enough resources.</b>' : ' <b style="color:#86efac">Tap the building again or press Build.</b>')) + '<span style="color:#fbbf24">' + reach + '</span>'; panel.appendChild(t);
     const row = document.createElement('div'); row.className = 'scroll';
-    row.appendChild(btn('<b>Build</b><small>' + costStr(d.cost) + '</small>', ok && !poor ? 'go' : 'poor', () => confirmPlace()));
+    row.appendChild(btn('<b>Build</b><span class="c">' + costHtml(d.cost) + '</span>', ok && !poor ? 'go' : 'poor', () => confirmPlace()));
     row.appendChild(btn('<b>Cancel</b><small>or Esc</small>', 'red', () => { mode = null; renderPanel(true); }));
     panel.appendChild(row);
   }
@@ -507,30 +528,41 @@
     for (const b of g.bl) { if (b.dead || b.o !== 0 || !BT[b.k].store) continue; const dx = b.cx - cx, dy = b.cy - cy, R = BT[b.k].R; if (dx * dx + dy * dy <= R * R) return true; }
     return false;
   }
+  const lvEffect = b => { const L = b.lv - 1; if (!L) return ''; const d = BT[b.k]; return d.train ? 'recruits ' + 12 * L + '% faster' : d.shoot ? '+' + 10 * L + '% damage' : d.store ? 'carriers ' + 10 * L + '% faster' : 'works ' + 12 * L + '% faster'; };
   function panelBuilding(b) {
     const d = BT[b.k];
-    const h = document.createElement('div'); h.className = 'ttl'; h.innerHTML = '<span>' + d.name + (b.done ? '' : ' (building ' + Math.round((1 - b.ct / b.tot) * 100) + '%)') + '</span><small>HP ' + Math.ceil(b.hp) + '/' + b.mhp + '</small>'; panel.appendChild(h);
+    const h = document.createElement('div'); h.className = 'ttl'; h.innerHTML = '<span>' + d.name + (b.done ? ' &middot; Lv ' + b.lv : ' (building ' + Math.round((1 - b.ct / b.tot) * 100) + '%)') + '</span><small>HP ' + Math.ceil(b.hp) + '/' + b.mhp + (b.done && b.lv > 1 ? ' &middot; ' + lvEffect(b) : '') + '</small>'; panel.appendChild(h);
     const t = document.createElement('div'); t.className = 'hint'; let st = d.info;
     if (b.done && d.prod != null) { st += ' Stock ' + b.out + '/' + d.cap + ' ' + S.RNAME[b.ot].toLowerCase() + '.'; if (!storageReach(b.cx, b.cy)) st += ' <b style="color:#fbbf24">No storage in reach!</b>'; else if (b.out >= d.cap) st += ' <b style="color:#fbbf24">Full: waiting for a carrier.</b>'; }
-    if (b.done && d.train) { const gr = b.grp ? S.findGroup(g, b.grp) : null; st += ' Next group: ' + (gr ? gr.ids.length : 0) + '/' + S.GSIZE + (b.q > 0 ? ', training...' : b.on ? '' : ', paused') + '.'; }
+    if (b.done && d.job === 'hunt' && !S.resNear(g, b)) st += ' <b style="color:#fbbf24">No wood in reach: nothing to hunt.</b>';
+    if (b.done && d.train) st += b.todo > 0 ? ' Recruiting: ' + b.todo + ' of ' + S.GSIZE + ' to go' + (b.slot ? ' (for group ' + b.slot + ')' : ' (no free group slot: use All)') + '.' : ' Rally point ' + (b.rx >= 0 ? 'set' : 'below the building') + '.';
+    if (rallyFor === b.id) st = '<b style="color:#86efac">Tap the map to set the rally point.</b>';
     t.innerHTML = st; panel.appendChild(t);
     const row = document.createElement('div'); row.className = 'scroll';
-    if (b.done && b.k === 'miner') row.appendChild(btn('<b>Mining: ' + (b.mode ? 'ore' : 'stone') + '</b><small>tap to switch</small>', '', () => doAct({ a: 'o', id: b.id })));
     if (b.done && d.train) {
-      const gr = b.grp ? S.findGroup(g, b.grp) : null;
-      row.appendChild(btn('<b>Send group now</b><small>' + (gr ? gr.ids.length : 0) + ' soldiers</small>', gr && gr.ids.length ? '' : 'poor', () => doAct({ a: 'r', id: b.id }, 'Group ready')));
-      row.appendChild(btn('<b>' + (b.on ? 'Pause training' : 'Resume training') + '</b><small>saves resources</small>', b.on ? '' : 'act', () => doAct({ a: 'p', id: b.id })));
+      const uk = d.train, c = scale(UT[uk].cost, S.GSIZE);
+      if (b.todo > 0) row.appendChild(btn('<b>Cancel recruiting</b><span class="c">back: ' + costHtml(scale(UT[b.kq].cost, b.todo), false) + '</span>', 'red', () => doAct({ a: 'x', id: b.id })));
+      else row.appendChild(btn('<b>Recruit ' + S.GSIZE + ' ' + UT[uk].name.toLowerCase() + 's</b><span class="c">' + costHtml(c) + '</span>', S.canAfford(g, c) ? 'go' : 'poor', () => doAct({ a: 't', id: b.id })));
+      row.appendChild(btn('<b>' + (rallyFor === b.id ? 'Cancel rally' : 'Rally point') + '</b><small>where new soldiers go</small>', rallyFor === b.id ? 'act' : '', () => { rallyFor = rallyFor === b.id ? null : b.id; renderPanel(true); }));
     }
-    if (b.k !== 'tc') { const f = b.done ? 0.5 : 1, rf = []; for (let i = 0; i < 4; i++) if (d.cost[i]) rf.push(Math.floor(d.cost[i] * f) + RSH[i]); row.appendChild(btn('<b>Demolish</b><small>back: ' + rf.join(' ') + '</small>', 'red', () => { const id = b.id; sel = null; doAct({ a: 'd', id }); }));
+    if (b.done && b.k === 'miner') row.appendChild(btn('<b>Mining: ' + (b.mode ? 'ore' : 'stone') + '</b><small>tap to switch</small>', '', () => doAct({ a: 'o', id: b.id })));
+    if (b.done && b.lv < S.MAXLV) { const c = S.upCost(b); row.appendChild(btn('<b>Upgrade to Lv ' + (b.lv + 1) + '</b><span class="c">' + costHtml(c) + '</span>', S.canAfford(g, c) ? '' : 'poor', () => doAct({ a: 'u', id: b.id }, 'Upgraded'))); }
+    else if (b.done) row.appendChild(btn('<b>Level 9</b><small>the highest level</small>', 'poor', () => {}));
+    if (b.done && b.hp < b.mhp) { const c = S.repairCost(b), hot = g.tick - b.ht < 150; row.appendChild(btn('<b>Repair</b><span class="c">' + costHtml(c) + '</span>', S.canAfford(g, c) && !hot ? '' : 'poor', () => doAct({ a: 'e', id: b.id }, 'Repaired'))); }
+    if (b.k !== 'tc') { const f = b.done ? 0.5 : 1, rf = [0, 0, 0, 0]; for (let i = 0; i < 4; i++) rf[i] = Math.floor(d.cost[i] * f); row.appendChild(btn('<b>Demolish</b><span class="c">back: ' + costHtml(rf, false) + '</span>', 'red', () => { const id = b.id; sel = null; doAct({ a: 'd', id }); }));
     }
-    row.appendChild(btn('<b>Back</b>', '', () => { sel = null; renderPanel(true); }));
+    row.appendChild(btn('<b>Back</b>', '', () => { sel = null; rallyFor = null; renderPanel(true); }));
     panel.appendChild(row);
   }
-  function panelGroup(gr) {
-    const h = document.createElement('div'); h.className = 'ttl'; h.innerHTML = '<span>' + (gr.formed ? 'Group ' + gNo(gr) : 'Forming group') + '</span><small>' + gName(gr) + '</small>'; panel.appendChild(h);
-    const t = document.createElement('div'); t.className = 'hint'; t.textContent = 'Tap the map to send them there. They attack whatever they meet on the way and then fight on at the spot. Soldiers heal nothing: keep them alive.'; panel.appendChild(t);
+  function panelSlot(n) {
+    const ids = S.slotIds(g, n);
+    const h = document.createElement('div'); h.className = 'ttl'; h.innerHTML = '<span>' + (n < 4 ? 'Group ' + (n + 1) : 'All soldiers') + '</span><small>' + gName(ids) + '</small>'; panel.appendChild(h);
+    panel.appendChild(slotRow());
+    const t = document.createElement('div'); t.className = 'hint';
+    t.textContent = n < 4 ? 'Tap the map to send the group there; they fight whatever they meet. Tap a soldier to add it to this group or take it out. Recruited groups fill the first empty slot.' : 'Tap the map to send every soldier there. Tap a soldier to pick its group.'; panel.appendChild(t);
     const row = document.createElement('div'); row.className = 'scroll';
-    row.appendChild(btn('<b>Show</b><small>center the map</small>', '', () => { let x = 0, y = 0, n = 0; for (const id of gr.ids) { const u = g.ent.get(id); if (u) { x += u.x; y += u.y; n++; } } if (n) centerOn(x / n, y / n); }));
+    row.appendChild(btn('<b>Show</b><small>center the map</small>', ids.length ? '' : 'poor', () => { let x = 0, y = 0, c = 0; for (const id of ids) { const u = g.ent.get(id); if (u) { x += u.x; y += u.y; c++; } } if (c) centerOn(x / c, y / c); }));
+    if (n < 4) row.appendChild(btn('<b>Empty group</b><small>soldiers stay in All</small>', ids.length ? 'red' : 'poor', () => doAct({ a: 'c', s: n })));
     row.appendChild(btn('<b>Deselect</b>', '', () => { sel = null; renderPanel(true); }));
     panel.appendChild(row);
   }
@@ -582,11 +614,6 @@
         ctx.fillStyle = '#b4b8c0'; ctx.beginPath(); ctx.moveTo(px + T * 0.22, py + T * 0.3); ctx.lineTo(px + T * 0.55, py + T * 0.12); ctx.lineTo(px + T * 0.6, py + T * 0.5); ctx.lineTo(px + T * 0.3, py + T * 0.6); ctx.closePath(); ctx.fill();
         if (t === S.ORE) { ctx.fillStyle = '#f0b429'; for (let k = 0; k < 4; k++) { const hh = hash(i * 17 + k); ctx.fillRect(px + T * (0.2 + hh * 0.55), py + T * (0.3 + hash(i * 19 + k) * 0.5), Math.max(2, T * 0.14), Math.max(2, T * 0.12)); } }
       }
-      const hd = g.herd[i];
-      if (hd > 0 && T >= 12) {
-        const n = Math.min(3, 1 + ((hd / 7) | 0));
-        for (let k = 0; k < n; k++) { const hx = px + T * (0.25 + 0.3 * k + hash(i + k) * 0.1), hy = py + T * (0.45 + 0.2 * ((k + 1) % 2)); ctx.fillStyle = '#9a6b3a'; ctx.beginPath(); ctx.ellipse(hx, hy, T * 0.15, T * 0.1, 0, 0, 6.3); ctx.fill(); ctx.fillStyle = '#c99a62'; ctx.beginPath(); ctx.arc(hx + T * 0.13, hy - T * 0.08, T * 0.06, 0, 6.3); ctx.fill(); }
-      }
     }
   }
   const BCOL = { tc: ['#9b7b4a', '#6d4e2a'], timber: ['#a7773f', '#6b4423'], forester: ['#5f9a4a', '#3d6f31'], hunter: ['#b0855a', '#6e4a2d'], miner: ['#8d8f97', '#5a5d66'], store: ['#c9a463', '#8b6a32'], barracks: ['#a9503f', '#6e2f25'], archery: ['#4f7f58', '#2f5a39'], tower: ['#9ba0a8', '#6b7079'] };
@@ -609,7 +636,8 @@
       const cap = BT[b.k].cap; for (let i = 0; i < Math.min(b.out, cap); i++) { ctx.fillStyle = RCOL[b.ot]; ctx.fillRect(px + 2 + i * Math.min(T * 0.22, (w - 4) / cap), py + h - T * 0.2, Math.min(T * 0.18, (w - 4) / cap - 1), T * 0.16); }
       if (b.out >= cap) { ctx.fillStyle = '#fbbf24'; ctx.font = 'bold ' + Math.round(T * 0.3) + 'px system-ui'; ctx.fillText('FULL', px + w / 2, py + h + T * 0.32); }
     }
-    if (b.done && b.o === 0 && BT[b.k].train) { ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.round(T * 0.3) + 'px system-ui'; const gr = b.grp ? S.findGroup(g, b.grp) : null; if (gr && gr.ids.length) ctx.fillText(gr.ids.length + '/' + S.GSIZE, px + w / 2, py + h + T * 0.32); if (!b.on) { ctx.fillStyle = '#fbbf24'; ctx.fillText('paused', px + w / 2, py + h * 0.2); } }
+    if (b.done && b.o === 0 && BT[b.k].train && b.todo > 0) { ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.round(T * 0.3) + 'px system-ui'; ctx.fillText('recruiting ' + (S.GSIZE - b.todo) + '/' + S.GSIZE, px + w / 2, py + h + T * 0.32); }
+    if (b.done && b.lv > 1) { ctx.fillStyle = 'rgba(8,12,18,.85)'; ctx.beginPath(); ctx.arc(px + T * 0.3, py + T * 0.3, T * 0.27, 0, 6.3); ctx.fill(); ctx.fillStyle = '#fbbf24'; ctx.font = 'bold ' + Math.round(T * 0.32) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(b.lv, px + T * 0.3, py + T * 0.32); }
   }
   function drawUnit(u, selected) {
     const x = sx(u.x), y = sy(u.y), r = Math.max(3, T * (u.k === 'k' ? 0.34 : 0.28)), civ = UT[u.k].civ;
@@ -624,6 +652,7 @@
       else if (u.k === 'c') { ctx.fillStyle = u.c > 0 ? RCOL[u.ct] : '#a98c5a'; ctx.fillRect(x - r * 0.6, y - r * 1.2, r * 1.2, r * 0.8); }
       if (u.k === 'w' && u.c > 0 && u.st === 3) { ctx.fillStyle = RCOL[u.ct]; ctx.fillRect(x + r * 0.2, y - r * 1.2, r * 0.8, r * 0.6); }
     }
+    if (!civ && u.o === 0 && u.sl && T >= 14) { ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.max(8, Math.round(T * 0.3)) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 2.5; ctx.strokeText(u.sl, x, y - r * 1.55); ctx.fillText(u.sl, x, y - r * 1.55); }
     if (!civ && u.hp < u.mhp) { ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(x - r, y - r - 6, r * 2, 3); ctx.fillStyle = '#4ade80'; ctx.fillRect(x - r, y - r - 6, r * 2 * u.hp / u.mhp, 3); }
   }
   function draw() {
@@ -646,13 +675,15 @@
     const bs = g.bl.filter(b => !b.dead && vis(b.cx, b.cy, 3)).sort((a, b) => a.y - b.y);
     for (const b of bs) drawBuilding(b, false);
     if (selB) { ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.5; ctx.strokeRect(sx(selB.x) - 2, sy(selB.y) - 2, selB.w * T + 4, selB.h * T + 4); }
-    const selG = sel && sel.t === 'g' ? S.findGroup(g, sel.id) : null;
+    const selIn = new Set(sel && sel.t === 's' ? S.slotIds(g, sel.n) : []);
     const us = g.un.filter(u => u.hp > 0 && vis(u.x, u.y, 2)).sort((a, b) => a.y - b.y);
-    for (const u of us) drawUnit(u, !!(selG && u.grp === selG.id));
+    for (const u of us) drawUnit(u, selIn.has(u.id));
     for (const f of g.fx) { ctx.strokeStyle = f.o === 0 ? '#bfdbfe' : '#fecaca'; ctx.lineWidth = 1.5; ctx.globalAlpha = f.t / 7; ctx.beginPath(); ctx.moveTo(sx(f.x1), sy(f.y1)); ctx.lineTo(sx(f.x2), sy(f.y2)); ctx.stroke(); ctx.globalAlpha = 1; }
-    if (selG && selG.dest) { const px = sx(selG.dest[0] + 0.5), py = sy(selG.dest[1] + 0.5); ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px, py + T * 0.4); ctx.lineTo(px, py - T * 0.5); ctx.stroke(); ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.moveTo(px, py - T * 0.5); ctx.lineTo(px + T * 0.4, py - T * 0.35); ctx.lineTo(px, py - T * 0.2); ctx.fill(); }
+    const sd = sel && sel.t === 's' ? g.sdest[sel.n] : null;
+    if (sd) { const px = sx(sd[0] + 0.5), py = sy(sd[1] + 0.5); ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px, py + T * 0.4); ctx.lineTo(px, py - T * 0.5); ctx.stroke(); ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.moveTo(px, py - T * 0.5); ctx.lineTo(px + T * 0.4, py - T * 0.35); ctx.lineTo(px, py - T * 0.2); ctx.fill(); }
+    if (selB && BT[selB.k].train && selB.done) { const r = S.rallyOf(g, selB), px = sx(r[0] + 0.5), py = sy(r[1] + 0.5); ctx.strokeStyle = 'rgba(134,239,172,.9)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(sx(selB.cx), sy(selB.cy)); ctx.lineTo(px, py); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = '#4ade80'; ctx.beginPath(); ctx.moveTo(px, py - T * 0.55); ctx.lineTo(px + T * 0.4, py - T * 0.4); ctx.lineTo(px, py - T * 0.25); ctx.fill(); ctx.fillRect(px - 1, py - T * 0.55, 2, T * 0.6); }
     if (mark && mark.t > 0) { const px = sx(mark.x), py = sy(mark.y), k = 1 - mark.t / 1.2; ctx.strokeStyle = 'rgba(251,191,36,' + (1 - k) + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, T * (0.3 + k * 0.7), 0, 6.3); ctx.stroke(); }
-    if (mode && mode.x != null) drawBuilding({ k: mode.k, o: 0, x: mode.x, y: mode.y, w: BT[mode.k].w, h: BT[mode.k].h, cx: 0, cy: 0, done: true, hp: 1, mhp: 1, out: 0, ot: 0, tot: 1, ct: 0, on: 1 }, true, !mode.err);
+    if (mode && mode.x != null) drawBuilding({ k: mode.k, o: 0, x: mode.x, y: mode.y, w: BT[mode.k].w, h: BT[mode.k].h, cx: 0, cy: 0, done: true, hp: 1, mhp: 1, out: 0, ot: 0, tot: 1, ct: 0, lv: 1, todo: 0 }, true, !mode.err);
     if (g.tick < 40 && !rep) { /* intro: nothing */ }
     drawMini();
   }
@@ -708,7 +739,7 @@
         if (acc > 0.5) acc = 0;
         if (g.tick % 300 === 0) saveGame();
         handleEvents();
-        if (g.over) { sel = null; mode = null; renderPanel(true); showEnd(); }
+        if (g.over) { sel = null; mode = null; rallyFor = null; renderPanel(true); showEnd(); }
       }
     }
     if (!rep) renderPanel(false);
@@ -723,7 +754,7 @@
   centerOn(g.tcs[0].cx, g.tcs[0].cy); renderPanel(true);
   const sv = readSave();
   document.getElementById('msgT').textContent = 'Conquering Settlers';
-  document.getElementById('msgP').textContent = 'Build up a settlement on a random map: woodcutters, foresters, hunters and miners deliver to the town center through carriers from storage houses. Train soldier groups, defend against the enemy village\'s attack waves, then march out and destroy its town center. Drag to scroll, pinch or +/- to zoom, the minimap jumps around.';
+  document.getElementById('msgP').textContent = 'Build up a settlement on a random map: woodcutters, foresters, hunters and miners deliver to the town center through carriers from storage houses. Recruit soldier groups, upgrade and repair your buildings, defend against the enemy village\'s attack waves (it plays the same economy), then march out and destroy its town center. Drag to scroll, pinch or +/- to zoom, the minimap jumps around.';
   document.getElementById('score').innerHTML = '';
   document.getElementById('board').innerHTML = '';
   document.getElementById('again').textContent = 'New game';

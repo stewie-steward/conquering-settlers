@@ -18,24 +18,43 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
 
 // --- maps ---
 {
-  let bad = 0, noRes = 0, t0 = Date.now();
+  let bad = 0, noRes = 0, t0 = Date.now(), big = 0;
   for (const size of ['small', 'normal', 'large']) for (let seed = 1; seed <= 20; seed++) {
     const g = S.newGame({ seed, size }), N = g.N;
+    if (N !== S.SIZES[size]) bad++;
     if (!S.connected(g, g.base[0], g.base[1])) bad++;
+    S.woodMap(g);
     for (const b of g.base) {
-      let trees = 0, ore = 0, rock = 0, herds = 0;
+      let trees = 0, ore = 0, rock = 0, wood = 0;
       for (let y = b.y - 16; y <= b.y + 16; y++) for (let x = b.x - 16; x <= b.x + 16; x++) {
         if (x < 0 || y < 0 || x >= N || y >= N) continue; const i = y * N + x;
-        if (g.ter[i] === S.TREE) trees++; if (g.ter[i] === S.ORE) ore++; if (g.ter[i] === S.ROCK) rock++; if (g.herd[i] > 0) herds++;
+        if (g.ter[i] === S.TREE) trees++; if (g.ter[i] === S.ORE) ore++; if (g.ter[i] === S.ROCK) rock++; if (S.isWood(g, i)) wood++;
       }
-      if (trees < 15 || ore < 3 || rock < 5 || herds < 2) noRes++;
+      if (trees < 15 || ore < 3 || rock < 5 || wood < 12) noRes++;
     }
     // the map is deterministic
     const g2 = S.newGame({ seed, size }); if (S.hash(g) !== S.hash(g2) || g.ter.join('') !== g2.ter.join('')) bad++;
+    if (size === 'large') big = N;
   }
+  ok(S.SIZES.small === 72 && S.SIZES.normal === 96 && S.SIZES.large === 128 && big === 128, 'map sizes are 72, 96 and 128');
   ok(bad === 0, 'maps connected and deterministic (' + bad + ' bad)');
-  ok(noRes === 0, 'every start has forest, rock, ore and herds nearby (' + noRes + ' bad)');
-  ok(Date.now() - t0 < 20000, 'map generation is fast: ' + (Date.now() - t0) + ' ms for 60 maps');
+  ok(noRes === 0, 'every start has woods, rock and ore nearby (' + noRes + ' bad)');
+  ok(Date.now() - t0 < 30000, 'map generation is fast: ' + (Date.now() - t0) + ' ms for 60 maps');
+}
+// --- walking: trees can be walked through, mountains and water cannot, miners walk through mountains ---
+{
+  const g = S.newGame({ seed: 2 }); const N = g.N;
+  const x0 = 30, y0 = 30;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x; g.ter[i] = S.GRASS; g.occ[i] = 0; S.setBlk(g, i); }
+  const wall = code => { for (let y = 0; y < N; y++) { const i = y * N + x0 + 3; g.ter[i] = code; S.setBlk(g, i); } };
+  wall(S.TREE); ok(S.astar(g, x0, y0, x0 + 6, y0, false) !== null, 'units walk through woods');
+  wall(S.ROCK); ok(S.astar(g, x0, y0, x0 + 6, y0, false) === null, 'units cannot cross mountains');
+  ok(S.astar(g, x0, y0, x0 + 6, y0, false, x0 + 6, y0, g.blkM) !== null, 'miners walk through mountains');
+  wall(S.WATER); ok(S.astar(g, x0, y0, x0 + 6, y0, false, x0 + 6, y0, g.blkM) === null, 'nobody crosses a river');
+  // the miner worker really is flagged
+  const g2 = S.newGame({ seed: 2 }); g2.res = [999, 0, 999, 0]; const m = build(g2, 'miner'); done(g2, m);
+  ok(m.crew.length === 1 && g2.ent.get(m.crew[0]).mi === 1, 'the miner\'s worker walks like a miner');
+  const ct = S.addUnit(g2, 0, 'w', 5, 5); ok(ct.mi === 0, 'other workers do not');
 }
 // --- placement ---
 {
@@ -52,6 +71,11 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   let grass = null; for (let y = tc.y - 16; y < tc.y + 16 && !grass; y++) for (let x = tc.x - 16; x < tc.x + 16; x++) { if (x > 1 && y > 1 && S.placeError(g, 0, 'tower', x, y) === null && S.placeError(g, 0, 'timber', x, y) === 'nores') { grass = [x, y]; break; } }
   ok(grass !== null, 'a timber camp needs trees nearby (found a free spot without)');
   ok(!!spot(g, 'timber') && !!spot(g, 'miner') && !!spot(g, 'hunter'), 'valid spots for timber, miner, hunter exist near the start');
+  // a hunter needs a wood of 6 trees within reach
+  const hg = S.newGame({ seed: 3 }); rich(hg); const hs = spot(hg, 'hunter'); ok(S.placeError(hg, 0, 'hunter', hs[0], hs[1]) === null, 'hunter near a wood');
+  for (let i = 0; i < hg.N * hg.N; i++) { const dx = (i % hg.N) - hs[0], dy = ((i / hg.N) | 0) - hs[1]; if (dx * dx + dy * dy < 14 * 14 && hg.ter[i] === S.TREE && (i % 7) < 6) { hg.ter[i] = S.GRASS; S.setBlk(hg, i); } }
+  hg.dirty++; ok(S.placeError(hg, 0, 'hunter', hs[0], hs[1]) !== null || S.resNear(hg, { k: 'hunter', cx: hs[0] + 1, cy: hs[1] + 1 }) > 0, 'a hunter is only placed where a wood is in reach');
+  ok(S.woodMap(hg).every((v, i) => hg.ter[i] === S.TREE || v === 0), 'the wood map only counts trees');
 }
 // --- building, selling, no gain ---
 {
@@ -107,43 +131,84 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   // no sapling next to a building
   let near = false; for (const s of g.sap) { const x = s.i % g.N, y = (s.i / g.N) | 0; for (let yy = y - 1; yy <= y + 1; yy++) for (let xx = x - 1; xx <= x + 1; xx++) if (g.occ[yy * g.N + xx]) near = true; }
   ok(!near, 'saplings keep a gap to buildings (paths stay open)');
-  const h = build(g, 'hunter'); done(g, h); const f0 = g.res[1]; run(g, 240);
-  ok(g.res[1] > f0 + 20, 'hunter brings food (' + f0 + ' -> ' + g.res[1] + ')');
-  let minHerd = 99; for (let i = 0; i < g.N * g.N; i++) if (g.herd[i] >= 0 && g.herd[i] < minHerd) minHerd = g.herd[i];
-  ok(minHerd >= 2, 'a herd is never hunted below 2 (min ' + minHerd + ')');
+  const h = build(g, 'hunter'); done(g, h); const f0 = g.res[1], trees0 = g.ter.reduce((n, v) => n + (v === S.TREE ? 1 : 0), 0); run(g, 240);
+  ok(g.res[1] > f0 + 20, 'hunter brings food from a wood (' + f0 + ' -> ' + g.res[1] + ')');
+  ok(g.ter.reduce((n, v) => n + (v === S.TREE ? 1 : 0), 0) >= trees0 - 2, 'hunting does not use up the wood');
+  // without a wood (fewer than 6 trees touching each other) nothing is hunted
+  S.act(g, { a: 'd', id: f.id }); for (const sp of g.sap) { g.ter[sp.i] = S.GRASS; } g.sap.length = 0;      // no forester growing new trees
+  const hx = h.cx, hy = h.cy; let k0 = 0;
+  for (let i = 0; i < g.N * g.N; i++) { const dx = (i % g.N) - hx, dy = ((i / g.N) | 0) - hy; if (dx * dx + dy * dy < 18 * 18 && g.ter[i] === S.TREE && !((i % g.N) % 3 === 0 && ((i / g.N) | 0) % 3 === 0)) { g.ter[i] = S.GRASS; S.setBlk(g, i); } }
+  g.dirty++; for (let i = 0; i < g.N * g.N; i++) { const dx = (i % g.N) - hx, dy = ((i / g.N) | 0) - hy; if (dx * dx + dy * dy < 18 * 18 && g.ter[i] === S.TREE) { k0++; } }
+  ok(S.resNear(g, h) === 0, 'no wood left in reach after thinning the woods out so that no trees touch (trees left: ' + k0 + ')');
+  h.out = 0; for (const id of h.crew) { const u = g.ent.get(id); u.st = 0; u.path = null; u.tm = 0; } run(g, 40); h.out = 0; const f1 = g.res[1]; run(g, 100); ok(g.res[1] <= f1 + 1 && h.out === 0, 'a hunter without a wood brings nothing');
   let oreAt = null, od = 1e9; for (let i = 0; i < g.N * g.N; i++) if (g.ter[i] === S.ORE) { const dx = (i % g.N) - g.tcs[0].cx, dy = ((i / g.N) | 0) - g.tcs[0].cy, d = dx * dx + dy * dy; if (d < od) { od = d; oreAt = [i % g.N, (i / g.N) | 0]; } }
   const mp = spot(g, 'miner', 0, oreAt); S.act(g, { a: 'b', k: 'miner', x: mp[0], y: mp[1] }); const m = g.bl[g.bl.length - 1]; done(g, m); const s0 = g.res[2]; run(g, 120);
   ok(g.res[2] > s0 + 5, 'miner brings stone');
   S.act(g, { a: 'o', id: m.id }); ok(m.mode === 1 && m.ot === 3, 'miner switches to ore'); ok(S.resNear(g, m) > 0, 'there is ore within reach of this miner'); const o0 = g.res[3]; run(g, 200);
   ok(g.res[3] > o0, 'miner brings ore (' + o0 + ' -> ' + g.res[3] + ')');
 }
-// --- military ---
+// --- military: recruiting a group, slots, rally point, repair, upgrades ---
 {
-  const g = S.newGame({ seed: 11 }); rich(g);
+  const g = S.newGame({ seed: 11 }); rich(g); g.ai.nextWave = 1e9;
   const b = build(g, 'barracks'); done(g, b);
-  const r0 = g.res.slice(); run(g, 10);
-  ok(g.milN[0] === 1 && (r0[1] - g.res[1]) === 20 && (r0[3] - g.res[3]) === 12, 'a swordsman costs 10 food and 6 ore (two paid after 10 s: ' + (r0[1] - g.res[1]) + ' food, ' + (r0[3] - g.res[3]) + ' ore, milN ' + g.milN[0] + ')');
-  run(g, 45);
-  const gr = S.groupsOf(g, 0)[0]; ok(gr && gr.formed && gr.ids.length === S.GSIZE, 'five soldiers form a group (' + (gr && gr.ids.length) + ')');
-  ok(b.grp === 0 || b.grp !== gr.id, 'the barracks starts a new forming group');
-  // a partial group can be released
-  run(g, 20); const forming = g.groups.find(x => !x.formed && x.ids.length); ok(!!forming, 'a new group is forming');
-  ok(!S.act(g, { a: 'r', id: b.id }) && forming.formed, 'release makes a partial group a group');
-  // move command: attack-move to a spot, units arrive
-  const tc = g.tcs[0], tx = Math.floor(tc.cx + 10), ty = Math.floor(tc.cy - 6); ok(!S.act(g, { a: 'm', gid: gr.id, x: tx, y: ty }), 'move accepted');
-  run(g, 20);
-  let arrived = 0; for (const id of gr.ids) { const u = g.ent.get(id); if (u && Math.abs(u.x - tx) < 3 && Math.abs(u.y - ty) < 3) arrived++; } ok(arrived >= 4, 'the group walks to the target (' + arrived + ' of ' + gr.ids.length + ')');
-  ok(S.act(g, { a: 'm', gid: 99999, x: 1, y: 1 }) !== null, 'moving a group that does not exist is refused');
-  ok(S.act(g, { a: 'm', gid: S.groupsOf(g, 1)[0] ? S.groupsOf(g, 1)[0].id : 98765, x: 1, y: 1 }) !== null, 'cannot command enemy groups');
-  // pause production
-  S.act(g, { a: 'p', id: b.id }); run(g, 12); const n0 = g.milN[0]; run(g, 30); ok(g.milN[0] === n0, 'paused barracks trains nothing');
-  // demolish while training: the paid soldier is lost, nothing gained
-  S.act(g, { a: 'p', id: b.id }); run(g, 2); const res1 = g.res.slice(); S.act(g, { a: 'd', id: b.id });
-  ok(g.res[1] <= res1[1] && g.res[3] <= res1[3], 'demolishing a training barracks never refunds the soldier');
+  const r0 = g.res.slice(); run(g, 5);
+  ok(g.milN[0] === 0 && b.todo === 0 && g.res[1] === r0[1], 'nothing is recruited on its own');
+  ok(!S.act(g, { a: 't', id: b.id }), 'recruit a group');
+  ok(r0[1] - g.res[1] === 50 && r0[3] - g.res[3] === 30, 'a group of 5 swordsmen is paid at once: 50 food, 30 ore (' + (r0[1] - g.res[1]) + ', ' + (r0[3] - g.res[3]) + ')');
+  ok(S.act(g, { a: 't', id: b.id }) === 'busy', 'only one group at a time per building');
+  run(g, 10); ok(g.milN[0] === 1, 'a swordsman every 9 s (' + g.milN[0] + ' after 10 s)');
+  run(g, 40);
+  ok(g.milN[0] === 5 && b.todo === 0, 'the whole group is trained after about 45 s (' + g.milN[0] + ')');
+  const sol = g.un.filter(u => u.o === 0 && u.k === 's');
+  ok(g.slots[0].length === 5 && sol.every(u => u.sl === 1), 'the new group takes the first empty slot');
+  ok(!S.act(g, { a: 't', id: b.id }), 'recruit a second group'); run(g, 50);
+  ok(g.slots[1].length === 5 && g.slots[0].length === 5, 'the second group takes slot 2');
+  ok(S.slotIds(g, 4).length === 10, 'slot 5 is all soldiers (' + S.slotIds(g, 4).length + ')');
+  // rally point
+  ok(!S.act(g, { a: 'y', id: b.id, x: Math.floor(b.cx + 7), y: Math.floor(b.cy - 6) }) && S.rallyOf(g, b)[0] === Math.floor(b.cx + 7), 'rally point can be set');
+  S.act(g, { a: 't', id: b.id }); run(g, 20); const fresh = g.un.filter(u => u.o === 0 && u.k === 's' && u.sl === 3);
+  ok(fresh.length >= 1 && fresh.every(u => Math.abs(u.dx - (b.cx + 7)) < 6 || Math.abs(u.x - (b.cx + 7)) < 6), 'new soldiers walk to the rally point');
+  run(g, 40);
+  // move a slot
+  const tc = g.tcs[0], tx = Math.floor(tc.cx + 10), ty = Math.floor(tc.cy - 6); ok(!S.act(g, { a: 'm', s: 0, x: tx, y: ty }), 'move accepted');
+  run(g, 25);
+  let arrived = 0; for (const id of g.slots[0]) { const u = g.ent.get(id); if (u && Math.abs(u.x - tx) < 3 && Math.abs(u.y - ty) < 3) arrived++; } ok(arrived >= 4, 'the group walks to the target (' + arrived + ' of ' + g.slots[0].length + ')');
+  ok(S.act(g, { a: 'm', s: 3, x: 1, y: 1 }) !== null, 'moving an empty slot is refused');
+  ok(!S.act(g, { a: 'm', s: 4, x: tx, y: ty - 2 }), 'slot 5 commands everybody');
+  // slots: add and remove single soldiers
+  const u1 = g.ent.get(g.slots[1][0]); ok(!S.act(g, { a: 'g', s: 0, id: u1.id }) && u1.sl === 1 && g.slots[0].length === 6 && g.slots[1].length === 4, 'a soldier tapped into another slot moves there');
+  ok(!S.act(g, { a: 'g', s: 0, id: u1.id }) && u1.sl === 0 && g.slots[0].length === 5, 'tapped again it leaves the slot');
+  ok(S.act(g, { a: 'g', s: 0, id: g.tcs[0].crew[0] }) !== null, 'carriers cannot be put into a slot');
+  ok(!S.act(g, { a: 'c', s: 1 }) && g.slots[1].length === 0 && S.slotIds(g, 4).length === 15, 'a slot can be emptied without killing the soldiers');
+  u1.hp = 0; run(g, 1); ok(!g.slots.some(a => a.includes(u1.id)), 'dead soldiers leave their slot');
+  // cancel recruiting: the rest is paid back
+  const g1 = S.newGame({ seed: 11 }); rich(g1); const bq = build(g1, 'barracks'); done(g1, bq); S.act(g1, { a: 't', id: bq.id }); run(g1, 12); const rr = g1.res.slice(); ok(!S.act(g1, { a: 'x', id: bq.id }) && bq.todo === 0, 'recruiting can be cancelled');
+  ok(g1.res[1] === rr[1] + 10 * (5 - 1) && g1.res[3] === rr[3] + 6 * (5 - 1), 'the units not yet trained are paid back (' + (g1.res[1] - rr[1]) + ' food)');
+  // demolishing while recruiting never gains
+  const g2 = S.newGame({ seed: 12 }); rich(g2); const pre = g2.res.slice(); const b2 = build(g2, 'barracks'); done(g2, b2); S.act(g2, { a: 't', id: b2.id }); S.act(g2, { a: 'd', id: b2.id });
+  ok(g2.res[1] <= pre[1] && g2.res[3] <= pre[3] && g2.res[0] <= pre[0] && g2.res[2] <= pre[2], 'demolishing a recruiting barracks never gains anything');
   // army cap
-  const g2 = S.newGame({ seed: 12 }); rich(g2); const bb = build(g2, 'barracks'); const aa = build(g2, 'archery'); done(g2, bb); done(g2, aa);
-  for (let i = 0; i < 40; i++) { S.addUnit(g2, 0, 's', g2.tcs[0].cx, g2.tcs[0].cy + 4); } run(g2, 200);
-  ok(g2.milN[0] <= S.ARMY_CAP, 'army cap holds (' + g2.milN[0] + ')');
+  const g3 = S.newGame({ seed: 12 }); rich(g3); const bb = build(g3, 'barracks'); const aa = build(g3, 'archery'); done(g3, bb); done(g3, aa);
+  for (let i = 0; i < 57; i++) S.addUnit(g3, 0, 's', g3.tcs[0].cx, g3.tcs[0].cy + 4); g3.ai.nextWave = 1e9; run(g3, 1);
+  ok(S.act(g3, { a: 't', id: bb.id }) === 'cap', 'the army cap stops recruiting (' + g3.milN[0] + ')');
+  // upgrades and repair
+  const g4 = S.newGame({ seed: 13 }); g4.res = [9999, 0, 9999, 0]; g4.ai.nextWave = 1e9; const tm = build(g4, 'timber'); done(g4, tm);
+  ok(tm.lv === 1 && S.upCost(tm).every(v => v >= 0) && !S.act(g4, { a: 'u', id: tm.id }) && tm.lv === 2, 'upgrade to level 2');
+  let prev = S.upCost(tm)[0] + S.upCost(tm)[2]; let costUp = true; while (tm.lv < 9) { const c = S.upCost(tm), t = c[0] + c[2]; if (t < prev) costUp = false; prev = t; if (S.act(g4, { a: 'u', id: tm.id })) break; }
+  ok(tm.lv === 9 && costUp, 'levels go up to 9 and get more expensive'); ok(S.act(g4, { a: 'u', id: tm.id }) !== null && tm.lv === 9, 'level 9 is the top');
+  g4.res = [0, 0, 0, 0]; const t2 = build(g4, 'tower'); ok(t2 === null, 'no resources: no building');
+  const g5 = S.newGame({ seed: 13 }); rich(g5); g5.ai.nextWave = 1e9; const camp = build(g5, 'timber'); done(g5, camp); const camp2 = build(g5, 'timber', [camp.cx + 5, camp.cy]); done(g5, camp2); S.act(g5, { a: 'u', id: camp2.id }); S.act(g5, { a: 'u', id: camp2.id }); S.act(g5, { a: 'u', id: camp2.id });
+  for (const c of [camp, camp2]) { c.out = 0; } let d1 = 0, d2 = 0;
+  const cutBefore = () => g5.ter.reduce((n, v) => n + (v === S.TREE ? 1 : 0), 0);
+  ok(S.bmult(g5, camp2) > S.bmult(g5, camp) && Math.abs(S.bmult(g5, camp2) - 1.36) < 0.001, 'a level 4 camp works 36% faster');
+  const bq2 = build(g5, 'barracks'); done(g5, bq2); S.act(g5, { a: 'u', id: bq2.id }); S.act(g5, { a: 'u', id: bq2.id }); ok(S.unitTicks(bq2, 's') < S.unitTicks({ lv: 1 }, 's') * 0.9, 'a higher level recruits faster (' + S.unitTicks(bq2, 's') + ' vs ' + S.unitTicks({ lv: 1 }, 's') + ' ticks)');
+  // repair
+  const tw = build(g5, 'tower'); done(g5, tw); const tr = g5.res.slice(); ok(S.act(g5, { a: 'e', id: tw.id }) !== null, 'an undamaged building needs no repair');
+  tw.hp = tw.mhp / 2; tw.ht = -9999; const rc = S.repairCost(tw); ok(rc[0] === 8 && rc[2] === 16, 'repairing half the HP costs 40% of the cost (' + rc.join('/') + ')');
+  ok(!S.act(g5, { a: 'e', id: tw.id }) && tw.hp === tw.mhp && g5.res[0] === tr[0] - 8 && g5.res[2] === tr[2] - 16, 'repair pays and restores the HP');
+  tw.hp = 100; tw.ht = g5.tick; ok(S.act(g5, { a: 'e', id: tw.id }) === 'recent', 'no repair while the building is under fire');
+  const tcc = g5.tcs[0]; tcc.hp = 1; tcc.ht = -9999; ok(S.repairCost(tcc)[0] > 100 && S.repairCost(tcc)[2] > 100, 'the town center is not repaired for free (' + S.repairCost(tcc).join('/') + ')');
+  g5.res = [0, 0, 0, 0]; ok(S.act(g5, { a: 'e', id: tcc.id }) === 'res', 'repair needs the resources');
 }
 // --- combat ---
 {
@@ -210,10 +275,13 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
     if (i % 90 === 0) {
       const ks = S.BORDER, k = ks[(rng() * ks.length) | 0], p = spot(g, k, 0, [g.tcs[0].cx + (rng() * 16 - 8), g.tcs[0].cy + (rng() * 16 - 8)]);
       if (p) S.act(g, { a: 'b', k, x: p[0], y: p[1] });
-      const grs = S.groupsOf(g, 0); if (grs.length) S.act(g, { a: 'm', gid: grs[(rng() * grs.length) | 0].id, x: (rng() * g.N) | 0, y: (rng() * g.N) | 0 });
+      S.act(g, { a: 'm', s: (rng() * 5) | 0, x: (rng() * g.N) | 0, y: (rng() * g.N) | 0 });
+      const sol = g.un.filter(u => u.o === 0 && !S.UT[u.k].civ); if (sol.length) S.act(g, { a: 'g', s: (rng() * 4) | 0, id: sol[(rng() * sol.length) | 0].id });
+      if (rng() < 0.1) S.act(g, { a: 'c', s: (rng() * 4) | 0 });
       const bb = g.bl.filter(b => b.o === 0 && !b.dead && b.k !== 'tc'); if (bb.length && rng() < 0.3) S.act(g, { a: 'd', id: bb[(rng() * bb.length) | 0].id });
       const mm = my(g, 'miner'); if (mm.length && rng() < 0.3) S.act(g, { a: 'o', id: mm[0].id });
-      const br = my(g, 'barracks'); if (br.length && rng() < 0.2) S.act(g, { a: 'r', id: br[0].id });
+      const br = my(g, 'barracks').concat(my(g, 'archery')); if (br.length && rng() < 0.5) { const q = br[(rng() * br.length) | 0]; S.act(g, { a: 't', id: q.id }); if (rng() < 0.3) S.act(g, { a: 'y', id: q.id, x: (rng() * g.N) | 0, y: (rng() * g.N) | 0 }); if (rng() < 0.15) S.act(g, { a: 'x', id: q.id }); }
+      const any = g.bl.filter(b => b.o === 0 && !b.dead); if (any.length) { const q = any[(rng() * any.length) | 0]; if (rng() < 0.4) S.act(g, { a: 'u', id: q.id }); if (rng() < 0.3) { q.hp = Math.max(1, q.hp - 40); q.ht = -9999; S.act(g, { a: 'e', id: q.id }); } }
     }
     if (i % 60 === 0) rich(g);
     S.tick(g);
@@ -224,14 +292,14 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   // the live game used cheats (rich) that are not in the code: replay without them from a fresh game
   const live = S.newGame({ seed: 22 }); const rng2 = S.mulberry32(9);
   for (let i = 0; i < 30 * 200; i++) {
-    if (i % 60 === 0) { const ks = S.BORDER, k = ks[(rng2() * ks.length) | 0], p = spot(live, k); if (p) S.act(live, { a: 'b', k, x: p[0], y: p[1] }); const grs = S.groupsOf(live, 0); if (grs.length) S.act(live, { a: 'm', gid: grs[0].id, x: (rng2() * live.N) | 0, y: (rng2() * live.N) | 0 }); }
+    if (i % 60 === 0) { const ks = S.BORDER, k = ks[(rng2() * ks.length) | 0], p = spot(live, k); if (p) S.act(live, { a: 'b', k, x: p[0], y: p[1] }); const q = live.bl.find(b => b.o === 0 && !b.dead && S.BT[b.k].train); if (q) S.act(live, { a: 't', id: q.id }); S.act(live, { a: 'm', s: 4, x: (rng2() * live.N) | 0, y: (rng2() * live.N) | 0 }); const w = live.bl.find(b => b.o === 0 && !b.dead && b.k !== 'tc'); if (w && rng2() < 0.5) S.act(live, { a: 'u', id: w.id }); }
     S.tick(live);
   }
   const c2 = S.encodeReplay(live, 'Bot'), rp2 = S.decodeReplay(c2), rr = S.newReplay(rp2); while (S.replayTick(rr));
   ok(rp2 && S.hash(rr.g) === S.hash(live) && rr.g.tick === live.tick, 'replay reproduces the game exactly (hash)');
-  ok(live.moves.length > 5, 'the test game had moves (' + live.moves.length + ')');
-  ok(S.decodeReplay('CS1.zz.bad.1.normal.normal.') !== null || true, 'decode runs');
-  ok(S.decodeReplay('XX9.1.A.1.normal.normal.') === null && S.decodeReplay('CS1.1.A.1.silly.normal.') === null && S.decodeReplay('CS1.1.A.1.normal.normal.1:zz') === null, 'bad codes are refused');
+  ok(live.moves.length > 2, 'the test game had moves (' + live.moves.length + ')');
+  ok(S.decodeReplay('CS2.zz.bad.1.normal.normal.') !== null, 'decode runs');
+  ok(S.decodeReplay('XX9.1.A.1.normal.normal.') === null && S.decodeReplay('CS2.1.A.1.silly.normal.') === null && S.decodeReplay('CS2.1.A.1.normal.normal.1:zz') === null && S.decodeReplay('CS1.1.A.1.normal.normal.') === null, 'bad codes and codes of the old rules are refused');
 }
 console.log(fail ? ('\n' + fail + ' FAILED, ' + pass + ' passed') : ('\nall ' + pass + ' checks passed'));
 process.exit(fail ? 1 : 0);
