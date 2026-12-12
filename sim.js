@@ -694,7 +694,7 @@
     for (const b of g.bl) {
       if (b.dead || b.o !== 1 || !b.done) continue;
       const d = BT[b.k];
-      if (d.shoot && b.k === 'tower') shootTick(g, b);
+      if (d.shoot) shootTick(g, b);
       if (!d.train) continue;
       if (b.q > 0) { if (--b.q === 0) { const k = b.kq || d.train; b.kq = 0; const u = spawnSoldier(g, b, k); u.hx = ai.rally[0] + 0.5 + ((u.id % 5) - 2) * 0.8; u.hy = ai.rally[1] + 0.5 + ((u.id % 3) - 1) * 0.8; u.dx = u.hx; u.dy = u.hy; g.milN[1]++; } continue; }
       if ((tick + b.id) % 30 !== 0) continue;

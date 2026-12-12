@@ -184,7 +184,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   ok(Math.abs(size1 / 6 - 210) < 45, 'first normal wave at about 3:30 (' + Math.round(size1 / 6) + ' s)');
   console.log('  (ai check took ' + (Date.now() - t0) + ' ms)');
   // the AI plays by the rules: no cheating on placement
-  const g = S.newGame({ seed: 4 }); run(g, 400);
+  const g = S.newGame({ seed: 4 }); g.tcs[0].hp = g.tcs[0].mhp = 1e9; run(g, 400);
   let bad2 = 0; for (const b of g.bl) { if (b.dead || b.o !== 1) continue; for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) if (g.occ[y * g.N + x] !== b.id) bad2++; }
   ok(bad2 === 0, 'AI buildings occupy their tiles');
   // AI buildings that are destroyed are rebuilt
