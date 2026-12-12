@@ -1,0 +1,72 @@
+// A scripted player used by the balance runs and the browser smoke checks.
+// makeBot(Sim, { mode: 'passive' | 'econ' | 'defend' | 'attack', attackAt: army size }) -> { step(g) }  (call every second of game time)
+(function (root) {
+  function makeBot(S, o) {
+    o = o || {}; const mode = o.mode || 'attack', attackAt = o.attackAt || 24;
+    const cnt = (g, k) => g.bl.filter(b => !b.dead && b.o === 0 && b.k === k).length;
+    const WANT = [['timber', 1], ['hunter', 1], ['miner', 1], ['timber', 2], ['barracks', 1], ['miner', 2], ['hunter', 2], ['tower', 1], ['timber', 3], ['store', 1], ['archery', 1], ['forester', 1], ['hunter', 3],
+      ['tower', 2], ['miner', 3], ['barracks', 2], ['store', 2], ['timber', 4], ['forester', 2], ['archery', 2], ['tower', 3], ['miner', 4], ['hunter', 4], ['store', 3], ['tower', 4]];
+    const ECON = ['timber', 'hunter', 'miner', 'store', 'forester'];
+    let attacking = false, lastCmd = -1000;
+    function tiles(g, pred) { const out = []; const tc = g.tcs[0]; for (let i = 0; i < g.N * g.N; i++) if (pred(g, i)) { const dx = (i % g.N) - tc.cx, dy = ((i / g.N) | 0) - tc.cy; out.push([i % g.N, (i / g.N) | 0, dx * dx + dy * dy]); } return out.sort((a, b) => a[2] - b[2] || a[0] - b[0] || a[1] - b[1]); }
+    function reach(g, x, y) { let best = 1e9; for (const b of g.bl) { if (b.dead || b.o !== 0 || !S.BT[b.k].store) continue; const dx = b.cx - x, dy = b.cy - y, d = Math.sqrt(dx * dx + dy * dy) - S.BT[b.k].R; if (d < best) best = d; } return best; }
+    function place(g, k, near, needReach) {
+      let best = null, bd = 1e18; const tc = g.tcs[0], r = 24;
+      for (let y = Math.max(2, Math.floor(tc.cy - r)); y < Math.min(g.N - 3, tc.cy + r); y++) for (let x = Math.max(2, Math.floor(tc.cx - r)); x < Math.min(g.N - 3, tc.cx + r); x++) {
+        if (S.placeError(g, 0, k, x, y)) continue;
+        const dx = x + 1 - near[0], dy = y + 1 - near[1]; let d = dx * dx + dy * dy;
+        if (needReach) { const ex = reach(g, x + 1, y + 1); if (ex > -1.5) d += (ex + 1.5) * (ex + 1.5) * 4; }
+        if (d < bd) { bd = d; best = [x, y]; }
+      }
+      return best;
+    }
+    function tryBuild(g, k, n) {
+      const d = S.BT[k]; if (!S.canAfford(g, d.cost)) return false;
+      const tc = g.tcs[0]; let near = [tc.cx, tc.cy], rch = false;
+      if (k === 'timber') { const t = tiles(g, (gg, i) => gg.ter[i] === S.TREE); near = t[Math.min(t.length - 1, n * 3)] || near; rch = true; }
+      else if (k === 'hunter') { const t = tiles(g, (gg, i) => gg.herd[i] >= 4); near = t[Math.min(t.length - 1, n * 2)] || near; rch = true; }
+      else if (k === 'miner') { const ore = n % 2 === 1; const t = tiles(g, (gg, i) => gg.ter[i] === (ore ? S.ORE : S.ROCK)); near = t[Math.min(t.length - 1, ((n / 2) | 0) * 2)] || near; rch = true; }
+      else if (k === 'forester') { const t = g.bl.filter(b => !b.dead && b.o === 0 && b.k === 'timber'); if (t.length) near = [t[0].cx + 3, t[0].cy + 3]; }
+      else if (k === 'store') { const ps = g.bl.filter(b => !b.dead && b.o === 0 && S.BT[b.k].prod != null && reach(g, b.cx, b.cy) > -1); const p = ps[0] || g.bl.find(b => !b.dead && b.o === 0 && S.BT[b.k].prod != null); if (p) near = [p.cx, p.cy]; }
+      else { const e = g.tcs[1], vx = e.cx - tc.cx, vy = e.cy - tc.cy, l = Math.sqrt(vx * vx + vy * vy); const dd = k === 'tower' ? 8 + n * 2 : 6; near = [tc.cx + vx / l * dd + (k === 'archery' ? 3 : -3), tc.cy + vy / l * dd]; }
+      const p = place(g, k, near, rch); if (!p) return false;
+      const e = S.act(g, { a: 'b', k, x: p[0], y: p[1] });
+      if (k === 'miner' && !e) { const b = g.bl[g.bl.length - 1]; if (n % 2 === 1) S.act(g, { a: 'o', id: b.id }); }
+      return !e;
+    }
+    function step(g) {
+      if (g.over || mode === 'passive') return;
+      // keep the stock bounded in what we wait for: build the first missing item of the plan we can afford
+      const have = {}; for (const k in S.BT) have[k] = cnt(g, k);
+      for (const [k, n] of WANT) {
+        if (mode === 'econ' && !ECON.includes(k)) continue;
+        if (have[k] >= n) continue;
+        if ((k === 'tower') && mode !== 'defend' && mode !== 'attack') continue;
+        if (tryBuild(g, k, have[k])) have[k]++;
+        break;      // wait for resources rather than skip ahead
+      }
+      // soldiers: release partial groups when enemies are near
+      const raiders = g.un.filter(u => u.o === 1 && u.raid && u.hp > 0), tc = g.tcs[0];
+      const groups = S.groupsOf(g, 0);
+      let threat = null, td = 28;
+      for (const u of raiders) { for (const b of g.bl) { if (b.dead || b.o !== 0) continue; const dx = u.x - b.cx, dy = u.y - b.cy, d = Math.sqrt(dx * dx + dy * dy); if (d < td) { td = d; threat = u; } } }
+      if (threat) {
+        for (const b of g.bl) if (!b.dead && b.o === 0 && b.grp) S.act(g, { a: 'r', id: b.id });
+        if (g.tick - lastCmd >= 60) { for (const gr of S.groupsOf(g, 0)) if (gr.formed) S.act(g, { a: 'm', gid: gr.id, x: Math.floor(threat.x), y: Math.floor(threat.y) }); lastCmd = g.tick; }
+      } else if (mode === 'defend' || mode === 'attack') {
+        const e = g.tcs[1], vx = e.cx - tc.cx, vy = e.cy - tc.cy, l = Math.sqrt(vx * vx + vy * vy), px = Math.floor(tc.cx + vx / l * 9), py = Math.floor(tc.cy + vy / l * 9);
+        if (mode === 'attack' && (g.milN[0] >= attackAt || attacking)) {
+          if (!attacking) lastCmd = -1000; attacking = true;
+          if (g.tick - lastCmd >= 300) { const t = g.tcs[1].dead ? null : (S.nearestEnemyBuilding(g, 0, tc.cx, tc.cy)); const ee = g.bl.filter(b => !b.dead && b.o === 1); const tgt = ee.length ? ee.sort((a, b) => ((a.k === 'tc') - (b.k === 'tc')) || 0)[0] : null;
+            for (const b of g.bl) if (!b.dead && b.o === 0 && b.grp) S.act(g, { a: 'r', id: b.id });
+            for (const gr of S.groupsOf(g, 0)) if (gr.formed && tgt) S.act(g, { a: 'm', gid: gr.id, x: Math.floor(g.tcs[1].cx), y: Math.floor(g.tcs[1].y + 5) }); lastCmd = g.tick; }
+          if (g.milN[0] < attackAt / 3) attacking = false;
+        } else if (g.tick - lastCmd >= 600) {
+          for (const gr of groups) if (gr.formed) S.act(g, { a: 'm', gid: gr.id, x: px, y: py }); lastCmd = g.tick;
+        }
+      }
+    }
+    return { step };
+  }
+  if (typeof module !== 'undefined' && module.exports) module.exports = makeBot; else root.makeBot = makeBot;
+})(typeof self !== 'undefined' ? self : this);
