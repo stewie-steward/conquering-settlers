@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const TPS = 30, DT = 1 / TPS;
-  const VERSION = 'rules 3';
+  const VERSION = 'rules 4';
   const SIZES = { small: 72, normal: 96, large: 128 };
   const DIFFICULTY = { easy: 0.75, normal: 1, hard: 1.3 };
   const TM = 0, FD = 1, ST = 2, OR = 3;                 // resource indices: timber, food, stone, ore
@@ -31,18 +31,22 @@
     store:    { name: 'Storage house', code: 'S', w: 2, h: 2, hp: 400, cost: [30, 0, 15, 0], up: [15, 0, 10, 0], ct: 300, store: 1, R: 10, crew: 2,
                 info: 'Two carriers fetch the goods of producers within 10 tiles and bring them in. Goods only count once delivered.' },
     barracks: { name: 'Barracks', code: 'B', w: 3, h: 3, hp: 600, cost: [50, 0, 30, 0], up: [30, 0, 20, 0], ct: 450, train: 's',
-                info: 'Recruits one squad of 5 swordsmen at a time (10 food and 6 ore per swordsman, 45 s for the squad).' },
+                info: 'Recruits one squad of 5 swordsmen at a time (10 food and 6 ore per swordsman, 37 s for the squad).' },
     archery:  { name: 'Archery', code: 'A', w: 3, h: 3, hp: 500, cost: [50, 0, 20, 0], up: [30, 0, 15, 0], ct: 450, train: 'a',
-                info: 'Recruits one squad of 5 archers at a time (8 timber and 8 food per archer, 50 s for the squad).' },
+                info: 'Recruits one squad of 5 archers at a time (8 timber and 8 food per archer, 42 s for the squad).' },
+    armory:   { name: 'Armory', code: 'Ar', w: 3, h: 3, hp: 500, cost: [50, 0, 30, 15], ct: 450, research: 1,
+                info: 'Research for your swordsmen and archers, up to level 9 each: +10% damage and 6% less damage taken per level. Stays with you once researched.' },
     tower:    { name: 'Tower', code: 'Tw', w: 2, h: 2, hp: 450, cost: [20, 0, 40, 0], up: [15, 0, 25, 0], ct: 360, shoot: [7.5, 9, 36],
                 info: 'Shoots enemies within 7.5 tiles (9 damage).' },
   };
-  const BORDER = ['timber', 'forester', 'hunter', 'miner', 'store', 'barracks', 'archery', 'tower'];
+  const BORDER = ['tower', 'timber', 'miner', 'hunter', 'forester', 'store', 'barracks', 'archery', 'armory'];
+  const RESEARCH = [{ name: 'Swordsmen', base: [0, 0, 10, 8] }, { name: 'Archers', base: [12, 0, 6, 6] }];     // tracks: 0 swordsmen (and knights), 1 archers; cost of level L = base * L * (L + 9) / 10
+  const RS_DMG = 0.10, RS_ARM = 0.06;
   // ---- units ----
   const UT = {
-    s: { name: 'Swordsman squad', fig: 5, hp: 70, dmg: 8, cd: 27, rng: 1.5, sp: 2.3, aggro: 5, cost: [0, 10, 0, 6], train: 270, pts: 10 },
-    a: { name: 'Archer squad', fig: 5, hp: 40, dmg: 6, cd: 33, rng: 5.5, sp: 2.3, aggro: 6.5, cost: [8, 8, 0, 0], train: 300, pts: 10 },
-    k: { name: 'Knight squad', fig: 5, hp: 150, dmg: 14, cd: 33, rng: 1.5, sp: 2.0, aggro: 5, cost: [0, 14, 0, 12], train: 420, pts: 24 },
+    s: { name: 'Swordsman squad', fig: 5, hp: 70, dmg: 8, cd: 27, rng: 1.5, sp: 2.3, aggro: 5, cost: [0, 10, 0, 6], train: 225, pts: 10 },
+    a: { name: 'Archer squad', fig: 5, hp: 40, dmg: 6, cd: 33, rng: 5.5, sp: 2.3, aggro: 6.5, cost: [8, 8, 0, 0], train: 250, pts: 10 },
+    k: { name: 'Knight squad', fig: 5, hp: 150, dmg: 14, cd: 33, rng: 1.5, sp: 2.0, aggro: 5, cost: [0, 14, 0, 12], train: 350, pts: 24 },
     w: { name: 'Worker', hp: 25, sp: 2.2, civ: 1 },
     c: { name: 'Carrier', hp: 25, sp: 2.2, civ: 1 },
   };
@@ -263,7 +267,7 @@
   }
   function addUnit(g, o, k, x, y) {
     const d = UT[k];
-    const hp = d.hp * (d.fig || 1), u = { id: g.nid++, o, k, x, y, hp, mhp: hp, b: 0, st: 0, tm: 0, c: 0, ct: 0, path: null, pi: 0, pg: -1, tg: 0, dx: -1, dy: -1, cd: 0, grp: 0, raid: 0, hx: -1, hy: -1, pw: 0, rp: 0, sl: 0, mi: 0, sm: 1 };
+    const hp = d.hp * (d.fig || 1), u = { id: g.nid++, o, k, x, y, hp, mhp: hp, b: 0, st: 0, tm: 0, c: 0, ct: 0, path: null, pi: 0, pg: -1, tg: 0, dx: -1, dy: -1, cd: 0, grp: 0, raid: 0, hx: -1, hy: -1, pw: 0, rp: 0, sl: 0, mi: 0, sm: 1, pc: 0 };
     g.un.push(u); g.ent.set(u.id, u);
     return u;
   }
@@ -286,13 +290,13 @@
     const u = addUnit(g, b.o, d.store ? 'c' : 'w', p[0], p[1]); u.b = b.id; u.mi = b.k === 'miner' ? 1 : 0; b.crew.push(u.id);
     return u;
   }
-  function nearestFree(g, tx, ty, maxr) {
+  function nearestFree(g, tx, ty, maxr, used) {          // used: tiles (index -> true) that are taken already
     const N = g.N; tx = Math.max(0, Math.min(N - 1, tx)); ty = Math.max(0, Math.min(N - 1, ty));
-    if (!g.blk[ty * N + tx]) return [tx, ty];
+    if (!g.blk[ty * N + tx] && !(used && used[ty * N + tx])) return [tx, ty];
     for (let r = 1; r <= maxr; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
       const x = tx + dx, y = ty + dy; if (x < 0 || y < 0 || x >= N || y >= N) continue;
-      if (!g.blk[y * N + x]) return [x, y];
+      if (!g.blk[y * N + x] && !(used && used[y * N + x])) return [x, y];
     }
     return null;
   }
@@ -395,7 +399,7 @@
     const N = SIZES[size], n2 = N * N;
     const g = { seed, difficulty, size, N, dm: DIFFICULTY[difficulty], rng: mulberry32(seed), tick: 0, over: false, won: false,
       ter: new Uint8Array(n2), amt: new Int16Array(n2), occ: new Int32Array(n2), blk: new Uint8Array(n2), blkM: new Uint8Array(n2), noreach: new Int32Array(n2),
-      bl: [], un: [], slots: [[], [], [], []], sdest: [null, null, null, null, null], ent: new Map(), nid: 1, rs: [START_RES.slice(), START_RES.slice()], sap: [], ev: [], fx: [], moves: [], pbud: [0, 0], dirty: 1,
+      bl: [], un: [], slots: [[], [], [], [], []], sdest: [null, null, null, null, null, null], rl: [[0, 0], [0, 0]], ent: new Map(), nid: 1, rs: [START_RES.slice(), START_RES.slice()], sap: [], ev: [], fx: [], moves: [], pbud: [0, 0], dirty: 1,
       kills: 0, bkills: 0, lost: 0, built: 0, waveLog: [], milN: [0, 0], base: null, ai: null, trainingN: 0, wkey: -1 };
     Object.defineProperty(g, 'res', { get() { return g.rs[0]; }, set(v) { for (let i = 0; i < 4; i++) g.rs[0][i] = v[i]; } });     // the player's stock
     genMap(g); pfInit(g);
@@ -427,8 +431,8 @@
   const unitTicks = (b, k) => Math.max(20, Math.round(UT[k].train / lvMul(b)));
   const squadTicks = (b, k) => unitTicks(b, k) * GSIZE;
   const squadCost = k => { const c = UT[k].cost; return [c[0] * GSIZE, c[1] * GSIZE, c[2] * GSIZE, c[3] * GSIZE]; };
-  function slotIds(g, s) {          // the squads of a group slot; slot 4 is every squad you have
-    if (s === 4) { const out = []; for (const u of g.un) if (u.o === 0 && u.hp > 0 && !UT[u.k].civ) out.push(u.id); return out; }
+  function slotIds(g, s) {          // the squads of group s (0..4); s = 5 is every squad you have
+    if (s === 5) { const out = []; for (const u of g.un) if (u.o === 0 && u.hp > 0 && !UT[u.k].civ) out.push(u.id); return out; }
     return g.slots[s].filter(id => { const u = g.ent.get(id); return u && u.hp > 0; });
   }
   function squadIds(g, ids) {       // only your own live squads, once each, in a fixed order
@@ -436,7 +440,9 @@
     for (const id of ids) { const u = g.ent.get(id); if (u && u.o === 0 && u.hp > 0 && !UT[u.k].civ && !seen[id]) { seen[id] = 1; out.push(id); } }
     return out.sort((a, b) => a - b);
   }
-  function setSlot(g, u, s) {       // s = -1: leave every slot
+  const track = k => k === 'a' ? 1 : 0;                                  // research track of a unit kind
+  const rsCost = (w, L) => { const b = RESEARCH[w].base, f = L * (L + 9) / 10; return [Math.ceil(b[0] * f), Math.ceil(b[1] * f), Math.ceil(b[2] * f), Math.ceil(b[3] * f)]; };
+  function setSlot(g, u, s) {       // s = -1: leave every group (a squad is in at most one group)
     if (u.sl) { const a = g.slots[u.sl - 1]; const i = a.indexOf(u.id); if (i >= 0) a.splice(i, 1); u.sl = 0; }
     if (s >= 0) { g.slots[s].push(u.id); u.sl = s + 1; }
   }
@@ -459,33 +465,31 @@
         if (b.todo > 0) { const c = UT[b.kq || d.train].cost; for (let i = 0; i < 4; i++) g.rs[0][i] += c[i] * GSIZE * b.todo; }          // a squad that was paid but not trained
         removeBuilding(g, b, false); return null;
       }
-      case 'm': {
-        if (!num(a.s) || a.s < 0 || a.s > 4 || !num(a.x) || !num(a.y)) return 'none';
+      case 'm': {            // move group s (0..4), s = 5: every squad
+        if (!num(a.s) || a.s < 0 || a.s > 5 || !num(a.x) || !num(a.y)) return 'none';
         const ids = slotIds(g, a.s | 0); if (!ids.length) return 'none';
         const x = Math.max(0, Math.min(N - 1, a.x | 0)), y = Math.max(0, Math.min(N - 1, a.y | 0));
         moveGroup(g, ids, x, y, false); g.sdest[a.s | 0] = [x, y]; return null;
       }
-      case 'n': {            // move any set of squads (an ungrouped squad, or a hand-picked selection)
+      case 'n': {            // move one squad, or any list of squads
         if (!Array.isArray(a.ids) || !num(a.x) || !num(a.y)) return 'none';
         const ids = squadIds(g, a.ids); if (!ids.length) return 'none';
         moveGroup(g, ids, Math.max(0, Math.min(N - 1, a.x | 0)), Math.max(0, Math.min(N - 1, a.y | 0)), false); return null;
       }
-      case 'G': {            // make a set of squads group s (0..3) (replaces the group); s = -1 takes them out of every group
-        if (!num(a.s) || a.s < -1 || a.s > 3 || !Array.isArray(a.ids)) return 'none';
-        const ids = squadIds(g, a.ids), s = a.s | 0;
-        if (s >= 0) for (const id of g.slots[s].slice()) { const u = g.ent.get(id); if (u) setSlot(g, u, -1); }
-        if (s >= 0) g.slots[s].length = 0;
-        for (const id of ids) setSlot(g, g.ent.get(id), s);
-        if (s >= 0) g.sdest[s] = null; return null;
-      }
-      case 'g': {            // toggle a squad in or out of slot s (0..3)
-        if (!num(a.s) || a.s < 0 || a.s > 3) return 'none';
+      case 'g': {            // a squad joins group s (0..4); if it is in that group already, it leaves (a squad is in at most one group)
+        if (!num(a.s) || a.s < 0 || a.s > 4) return 'none';
         const u = g.ent.get(a.id); if (!u || u.o !== 0 || u.hp <= 0 || !UT[u.k] || UT[u.k].civ) return 'none';
         setSlot(g, u, u.sl === a.s + 1 ? -1 : (a.s | 0)); return null;
       }
-      case 'c': {            // empty a slot
-        if (!num(a.s) || a.s < 0 || a.s > 3) return 'none';
+      case 'c': {            // disband group s: the squads stay, they are just in no group any more
+        if (!num(a.s) || a.s < 0 || a.s > 4) return 'none';
         for (const id of g.slots[a.s | 0].slice()) { const u = g.ent.get(id); if (u) setSlot(g, u, -1); } g.slots[a.s | 0].length = 0; g.sdest[a.s | 0] = null; return null;
+      }
+      case 'r': {            // research at an armory: w = 0 swordsmen, 1 archers
+        const b = g.ent.get(a.id); if (!b || b.o !== 0 || b.dead || !b.done || !BT[b.k].research || (a.w !== 0 && a.w !== 1)) return 'none';
+        const L = g.rl[0][a.w] + 1; if (L > MAXLV) return 'none';
+        const c = rsCost(a.w, L); if (!canAfford(g, c)) return 'res';
+        pay(g, c, 1); g.rl[0][a.w] = L; return null;
       }
       case 't': {            // recruit one squad (GSIZE soldiers, paid at once, trained as one; there is no limit on the army)
         const b = g.ent.get(a.id); if (!b || b.o !== 0 || b.dead || !b.done || !BT[b.k].train) return 'none';
@@ -509,23 +513,32 @@
         pay(g, c, 1); b.hp = b.mhp; return null;
       }
       case 'u': {            // upgrade
-        const b = g.ent.get(a.id); if (!b || b.o !== 0 || b.dead || !b.done || b.lv >= MAXLV) return 'none';
+        const b = g.ent.get(a.id); if (!b || b.o !== 0 || b.dead || !b.done || b.lv >= MAXLV || !BT[b.k].up) return 'none';
         const c = upCost(b); if (!canAfford(g, c)) return 'res';
         pay(g, c, 1); b.lv++; return null;
       }
-      case 'o': { const b = g.ent.get(a.id); if (!b || b.o !== 0 || b.k !== 'miner') return 'none'; b.mode = b.mode ? 0 : 1; b.ot = b.mode ? OR : ST; return null; }
+      case 'o': { const b = g.ent.get(a.id); if (!b || b.o !== 0 || b.k !== 'miner') return 'none'; b.mode = b.mode ? 0 : 1; if (b.out === 0) b.ot = b.mode ? OR : ST; return null; }
     }
     return 'type';
   }
   function act(g, a) { const e = apply(g, a); if (!e) g.moves.push([g.tick, a]); return e; }
+  // a block of squads walks to (x, y): rows face the direction of travel, every squad takes the place that keeps the order it has now, so squads do not cross each other
   function moveGroup(g, ids, x, y, raid) {
-    const n = ids.length, cols = Math.max(1, Math.ceil(Math.sqrt(n))), rows = Math.ceil(n / cols);   // squads stand in a block, 2 tiles apart
-    for (let i = 0; i < n; i++) {
-      const u = g.ent.get(ids[i]); if (!u || u.hp <= 0) continue;
-      const ox = Math.round(((i % cols) - (cols - 1) / 2) * 2), oy = Math.round((((i / cols) | 0) - (rows - 1) / 2) * 2);
-      const f = nearestFree(g, x + ox, y + oy, 4) || nearestFree(g, x, y, 8);
-      if (!f) continue;
-      u.dx = f[0] + 0.5; u.dy = f[1] + 0.5; u.path = null; u.tg = 0; u.raid = raid ? 1 : 0; u.pw = 0; u.hx = -1;
+    const us = []; for (const id of ids) { const u = g.ent.get(id); if (u && u.hp > 0) us.push(u); }
+    const n = us.length; if (!n) return;
+    let cx = 0, cy = 0; for (const u of us) { cx += u.x; cy += u.y; } cx /= n; cy /= n;
+    let fx = x + 0.5 - cx, fy = y + 0.5 - cy; const fl = Math.sqrt(fx * fx + fy * fy);
+    if (fl < 1e-6) { fx = 0; fy = -1; } else { fx /= fl; fy /= fl; }
+    const used = {}, lx = -fy, ly = fx, cols = Math.max(1, Math.ceil(Math.sqrt(n))), rows = Math.ceil(n / cols);
+    const A = us.map(u => ({ u, a: (u.x - cx) * fx + (u.y - cy) * fy, b: (u.x - cx) * lx + (u.y - cy) * ly }));
+    A.sort((p, q) => q.a - p.a || p.u.id - q.u.id);
+    for (let r = 0; r < rows; r++) {
+      const row = A.slice(r * cols, (r + 1) * cols); row.sort((p, q) => p.b - q.b || p.u.id - q.u.id);
+      for (let c = 0; c < row.length; c++) {
+        const lat = (c - (row.length - 1) / 2) * 2, fw = ((rows - 1) / 2 - r) * 2, ox = Math.round(lx * lat + fx * fw), oy = Math.round(ly * lat + fy * fw);
+        const f = nearestFree(g, x + ox, y + oy, 4, used) || nearestFree(g, x, y, 10, used) || nearestFree(g, x, y, 10); if (!f) continue;
+        used[f[1] * g.N + f[0]] = true; const u = row[c].u; u.dx = f[0] + 0.5; u.dy = f[1] + 0.5; u.path = null; u.tg = 0; u.raid = raid ? 1 : 0; u.pw = 0; u.hx = -1;
+      }
     }
   }
   function removeBuilding(g, b, killed) {
@@ -545,6 +558,7 @@
   function damage(g, t, amt, srcO) {
     if (t.hp <= 0 || t.dead) return;
     const f0 = t.w ? 0 : figs(t);
+    if (!t.w && UT[t.k].fig) amt /= 1 + RS_ARM * g.rl[t.o][track(t.k)];          // armor from the armory
     t.hp -= amt;
     if (t.w) t.ht = g.tick;
     if (t.hp > 0) { if (f0) { const lostF = f0 - figs(t); if (srcO === 0) g.kills += lostF; else if (t.o === 0 && !UT[t.k].civ) g.lost += lostF; } return; }
@@ -557,12 +571,14 @@
   function distTo(t, x, y) { if (t.w) return rectDist(t, x, y); const dx = t.x - x, dy = t.y - y; return Math.sqrt(dx * dx + dy * dy); }
   function findTarget(g, u) {
     const d = UT[u.k], a2 = d.aggro * d.aggro, ba = u.raid ? 7 : 4.5;
-    let best = null, bs = 1e12;
+    let best = null, bs = 1e12, pc = null, pd = 1e12; const r2 = (d.rng + 0.05) * (d.rng + 0.05);
     for (const e of g.un) {
       if (e.o === u.o || e.hp <= 0) continue;
       const dx = e.x - u.x, dy = e.y - u.y, d2 = dx * dx + dy * dy; if (d2 > a2) continue;
-      const s = d2 + (UT[e.k].civ ? 12 : 0); if (s < bs) { bs = s; best = e; }
+      if (UT[e.k].civ) { if (d2 <= r2 && d2 < pd) { pd = d2; pc = e; } continue; }        // workers and carriers are never hunted, only hit when they are in range
+      if (d2 < bs) { bs = d2; best = e; }
     }
+    u.pc = pc ? pc.id : 0;
     if (best) return best;
     for (const b of g.bl) {
       if (b.dead || b.o === u.o) continue;
@@ -573,7 +589,7 @@
   }
   function strike(g, u, t) {
     const d = UT[u.k];
-    u.cd = d.cd; damage(g, t, d.dmg * figs(u), u.o);
+    u.cd = d.cd; damage(g, t, d.dmg * figs(u) * (1 + RS_DMG * g.rl[u.o][track(u.k)]), u.o);
     if (d.rng > 2 && g.fx.length < 80) g.fx.push({ x1: u.x, y1: u.y, x2: t.w ? Math.max(t.x, Math.min(u.x, t.x + t.w)) : t.x, y2: t.w ? Math.max(t.y, Math.min(u.y, t.y + t.h)) : t.y, t: 7, o: u.o });
   }
   function milTick(g, u) {
@@ -584,6 +600,10 @@
     if ((g.tick + u.id) % 8 === 0) {
       const n = findTarget(g, u);
       if (n && (!t || (t.w && !n.w))) { t = n; u.tg = n.id; }      // a unit target beats a building target
+    }
+    if (u.cd === 0 && u.pc) {            // a worker within reach is hit on the way past (never chased)
+      const c = g.ent.get(u.pc);
+      if (c && c.hp > 0 && !c.dead && distTo(c, u.x, u.y) <= d.rng + 0.05) { if (!t || distTo(t, u.x, u.y) > d.rng + 0.05) strike(g, u, c); } else u.pc = 0;
     }
     if (t) {
       const dist = distTo(t, u.x, u.y);
@@ -646,7 +666,21 @@
         if (job === 'plant') {
           if (b.sp >= 12) { u.tm = 60; return; }
           const r = BT[b.k].rad; let tx = -1, ty = -1;
-          for (let k = 0; k < 10; k++) {
+          // prefer the grass tile that touches the most trees and saplings (fills gaps, extends woods); only when there is no tree in reach a new wood is started at random
+          let bs = 0;
+          for (let y = Math.max(2, Math.floor(b.cy - r)); y <= Math.min(N - 3, Math.floor(b.cy + r)); y++) for (let x = Math.max(2, Math.floor(b.cx - r)); x <= Math.min(N - 3, Math.floor(b.cx + r)); x++) {
+            const i = y * N + x; if (g.ter[i] !== GRASS || g.blk[i]) continue;
+            const dx = x + 0.5 - b.cx, dy = y + 0.5 - b.cy, d2 = dx * dx + dy * dy; if (d2 > r * r) continue;
+            let n = 0;
+            for (let yy = y - 1; yy <= y + 1; yy++) for (let xx = x - 1; xx <= x + 1; xx++) { const t = g.ter[yy * N + xx]; if (t === TREE || t === SAP) n++; }
+            if (!n) continue;
+            let near = false;
+            for (let yy = y - 2; yy <= y + 2 && !near; yy++) for (let xx = x - 2; xx <= x + 2; xx++) if (g.occ[yy * N + xx]) { near = true; break; }
+            if (near) continue;
+            const sc = n * 100 - d2 + hash2(x, y, g.seed) * 8;
+            if (sc > bs) { bs = sc; tx = x; ty = y; }
+          }
+          if (tx < 0) for (let k = 0; k < 10; k++) {
             const x = Math.floor(b.cx + (g.rng() * 2 - 1) * r), y = Math.floor(b.cy + (g.rng() * 2 - 1) * r);
             if (x < 2 || y < 2 || x >= N - 2 || y >= N - 2) continue;
             const i = y * N + x; if (g.ter[i] !== GRASS || g.blk[i]) continue;
@@ -659,8 +693,8 @@
           if (pathTo(g, u, tx, ty, false) !== 1) { u.tm = 30; return; }
           u.c = ty * N + tx; u.st = 1; return;
         }
-        if (b.out >= BT[b.k].cap) { u.tm = 20; return; }
         const mode = job === 'mine' ? b.mode : 0, key = job === 'mine' ? (mode ? 'ore' : 'stone') : job;
+        if (b.out >= BT[b.k].cap || (b.out > 0 && b.ot !== (job === 'wood' ? TM : job === 'hunt' ? FD : (mode ? OR : ST)))) { u.tm = 20; return; }      // full, or still holding the other kind after a mode switch: wait for the carriers
         const i = findRes(g, b, job, mode); if (i < 0) { u.tm = 90; return; }
         const r = pathTo(g, u, i % N, (i / N) | 0, true);
         if (r === -1) return;
@@ -693,7 +727,10 @@
       case 3: {            // back home
         if (!u.path || u.rp) { const r = goHome(g, u, b); if (r === -1) return; if (r === 0) { u.path = []; } }
         if (follow(g, u)) {
-          if (u.c > 0) { b.out += u.c; b.ot = job === 'wood' ? TM : job === 'hunt' ? FD : (b.mode ? OR : ST); }
+          if (u.c > 0) {
+            if (b.out > 0 && b.ot !== u.ct) return;            // the stock still holds the other kind (the miner was switched): wait until it is collected, never relabel it
+            b.out += u.c; b.ot = u.ct;
+          }
           u.c = 0; u.st = 0; u.path = null; u.tm = job === 'plant' ? Math.round(90 / bmult(g, b)) : 0;
         }
         return;
@@ -760,12 +797,12 @@
 
   // ---- enemy AI: the same rules as yours. It has workers and carriers, pays real costs from its own stock and places buildings by the same placement rules ----
   // [building, earliest second, miner mode]
-  const AI_PLAN = [['timber', 5], ['hunter', 25], ['miner', 45, 0], ['timber', 70], ['forester', 95], ['barracks', 110], ['miner', 85, 1], ['tower', 175], ['hunter', 205], ['store', 235], ['archery', 265], ['tower', 305], ['timber', 335], ['barracks', 385], ['tower', 435], ['miner', 480, 0], ['archery', 540], ['store', 600], ['tower', 660]];
+  const AI_PLAN = [['timber', 5], ['hunter', 25], ['miner', 45, 0], ['timber', 70], ['forester', 95], ['barracks', 110], ['miner', 85, 1], ['tower', 175], ['hunter', 205], ['store', 235], ['archery', 265], ['tower', 305], ['timber', 335], ['barracks', 385], ['tower', 435], ['miner', 480, 0], ['armory', 520], ['archery', 540], ['store', 600], ['tower', 660]];
   function initAI(g) {
     const E = g.tcs[1], dm = g.dm;
     const first = dm < 1 ? 270 : dm > 1 ? 170 : 210;
     const rc = [Math.round(E.cx - 8), Math.round(E.cy + 8)];
-    g.ai = { slots: AI_PLAN.map(p => ({ k: p[0], at: p[1] * TPS, mode: p[2] | 0, id: 0 })), nextWave: first * TPS, nextUp: 260 * TPS, n: 0, strong: false, heavy: 0, rally: rc };
+    g.ai = { slots: AI_PLAN.map(p => ({ k: p[0], at: p[1] * TPS, mode: p[2] | 0, id: 0 })), nextWave: first * TPS, nextUp: 260 * TPS, nextRes: 0, n: 0, strong: false, heavy: 0, rally: rc };
   }
   function reachOf(g, o, cx, cy, margin) {       // is a finished storage of o close enough to collect from a building at (cx, cy)?
     for (const b of g.bl) { if (b.dead || b.o !== o || !b.done || !BT[b.k].store) continue; const dx = b.cx - cx, dy = b.cy - cy, R = BT[b.k].R - margin; if (dx * dx + dy * dy <= R * R) return true; }
@@ -817,6 +854,14 @@
       for (const k of order) { for (const b of g.bl) if (!b.dead && b.o === 1 && b.done && b.k === k && b.lv < cap && (!pick || b.lv < pick.lv)) pick = b; if (pick) break; }
       if (pick) { const c = upCost(pick); if (canAfford(g, c, 1)) { pay(g, c, 1, 1); pick.lv++; ai.nextUp = tick + Math.floor(75 * TPS / g.dm); } }
       else ai.nextUp = tick + 30 * TPS;
+    }
+    // armory research: one level now and then, the level cap grows with time (the AI starts later than a careful player)
+    if (tick >= ai.nextRes && !due && tick % 30 === 0) {
+      let arm = false; for (const b of g.bl) if (!b.dead && b.o === 1 && b.done && BT[b.k].research) { arm = true; break; }
+      if (arm) {
+        const cap = Math.min(MAXLV, Math.floor((tick / TPS - 420) / 150)), w = g.rl[1][0] <= g.rl[1][1] ? 0 : 1;
+        if (g.rl[1][w] < cap) { const c = rsCost(w, g.rl[1][w] + 1); if (canAfford(g, c, 1)) { pay(g, c, 1, 1); g.rl[1][w]++; ai.nextRes = tick + Math.floor(60 * TPS / g.dm); } }
+      }
     }
     // training and shooting
     for (const b of g.bl) {
@@ -955,7 +1000,7 @@
     return p;
   }
   function score(g) { return scoreParts(g).total; }
-  const KC = { timber: 't', forester: 'f', hunter: 'h', miner: 'm', store: 's', barracks: 'b', archery: 'a', tower: 'w' };
+  const KC = { timber: 't', forester: 'f', hunter: 'h', miner: 'm', store: 's', barracks: 'b', archery: 'a', tower: 'w', armory: 'r' };
   const CK = {}; for (const k in KC) CK[KC[k]] = k;
   const t36 = v => (v | 0).toString(36);
   function encodeReplay(g, name) {
@@ -968,15 +1013,15 @@
         case 'g': return T + 'g' + t36(a.s) + ',' + t36(a.id);
         case 'c': return T + 'c' + t36(a.s);
         case 'n': return T + 'n' + t36(a.x) + ',' + t36(a.y) + ',' + a.ids.map(t36).join(',');
-        case 'G': return T + 'G' + (a.s < 0 ? 'x' : t36(a.s)) + ',' + a.ids.map(t36).join(',');
+        case 'r': return T + 'r' + t36(a.id) + ',' + a.w;
         default: return T + a.a + t36(a.id);
       }
     });
-    return 'CS3.' + g.seed.toString(36) + '.' + name + '.' + g.tick.toString(36) + '.' + g.difficulty + '.' + g.size + '.' + mv.join('_');
+    return 'CS4.' + g.seed.toString(36) + '.' + name + '.' + g.tick.toString(36) + '.' + g.difficulty + '.' + g.size + '.' + mv.join('_');
   }
   function decodeReplay(code) {
     const p = String(code || '').trim().split('.');
-    if (p.length !== 7 || p[0] !== 'CS3') return null;
+    if (p.length !== 7 || p[0] !== 'CS4') return null;
     const seed = parseInt(p[1], 36), end = parseInt(p[3], 36);
     if (!isFinite(seed) || !isFinite(end) || !DIFFICULTY[p[4]] || !SIZES[p[5]] || !/^[A-Za-z0-9]{1,12}$/.test(p[2])) return null;
     const ev = [], P = v => parseInt(v, 36);
@@ -988,7 +1033,7 @@
       else if ((m = /^([0-9a-z]+):g([0-9a-z]+),([0-9a-z]+)$/.exec(tok))) ev.push([P(m[1]), { a: 'g', s: P(m[2]), id: P(m[3]) }]);
       else if ((m = /^([0-9a-z]+):c([0-9a-z]+)$/.exec(tok))) ev.push([P(m[1]), { a: 'c', s: P(m[2]) }]);
       else if ((m = /^([0-9a-z]+):n([0-9a-z]+),([0-9a-z]+),([0-9a-z,]+)$/.exec(tok))) ev.push([P(m[1]), { a: 'n', x: P(m[2]), y: P(m[3]), ids: m[4].split(',').map(P) }]);
-      else if ((m = /^([0-9a-z]+):G([0-9a-z]+),([0-9a-z,]*)$/.exec(tok))) ev.push([P(m[1]), { a: 'G', s: m[2] === 'x' ? -1 : P(m[2]), ids: m[3] ? m[3].split(',').map(P) : [] }]);
+      else if ((m = /^([0-9a-z]+):r([0-9a-z]+),([01])$/.exec(tok))) ev.push([P(m[1]), { a: 'r', id: P(m[2]), w: +m[3] }]);
       else if ((m = /^([0-9a-z]+):([doteux])([0-9a-z]+)$/.exec(tok))) ev.push([P(m[1]), { a: m[2], id: P(m[3]) }]);
       else return null;
     }
@@ -1004,7 +1049,7 @@
   }
   function hash(g) {
     let h = 0; const add = v => { h = (Math.imul(h, 31) + Math.round(v * 1000)) | 0; };
-    add(g.tick); for (let i = 0; i < 4; i++) { add(g.rs[0][i]); add(g.rs[1][i]); } add(g.kills); add(g.bkills);
+    add(g.tick); for (let i = 0; i < 4; i++) { add(g.rs[0][i]); add(g.rs[1][i]); } add(g.kills); add(g.bkills); for (let i = 0; i < 2; i++) { add(g.rl[i][0]); add(g.rl[i][1]); }
     for (const u of g.un) { add(u.x); add(u.y); add(u.hp); add(u.sl); }
     for (const b of g.bl) if (!b.dead) { add(b.x); add(b.y); add(b.hp); add(b.out); add(b.lv); add(b.todo); }
     return h;
@@ -1017,6 +1062,6 @@
   const api = { VERSION, TPS, DT, SIZES, DIFFICULTY, RNAME, GSIZE, figs, GRASS, WATER, ROCK, ORE, TREE, SAP, TREE_WOOD, SCORE, BT, BORDER, UT, START_RES,
     newGame, tick, act, apply, placeError, resNear, canAfford, moveGroup, scoreParts, score, secs, encodeReplay, decodeReplay, newReplay, replayTick, hash, rankOf, RANKS,
     mulberry32, rectDist, unitsOf, rallyOf, astar, nearestFree, addBuilding, addUnit, connected, nearestEnemyBuilding, setBlk,
-    MAXLV, WOOD_MIN, woodMap, isWood, upCost, repairCost, unitTicks, squadTicks, squadCost, slotIds, squadIds, bmult, lvMul, setSlot, reachOf };
+    MAXLV, WOOD_MIN, RESEARCH, rsCost, RS_DMG, RS_ARM, track, woodMap, isWood, upCost, repairCost, unitTicks, squadTicks, squadCost, slotIds, squadIds, bmult, lvMul, setSlot, reachOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Sim = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -115,7 +115,7 @@
   <div class="card"><div class="top"><span>Difficulty (enemy strength)</span><b id="diffV">100%</b></div><div class="seg" id="diffSeg"></div><small>Scales the enemy's income and the size of its attack waves, and your score. Applies to the next game.</small></div>
   <div class="card"><div class="top"><span>Map size</span><b id="sizeV"></b></div><div class="seg" id="sizeSeg"></div><small>A bigger map is a longer way to the enemy. Applies to the next game.</small></div>
   <div class="card"><div class="top"><label for="nameIn">Name</label></div><input id="nameIn" type="text" maxlength="12" value="Settler" autocomplete="off" autocapitalize="words" spellcheck="false"><small>Shown on the leaderboard and in replay codes (letters and digits).</small></div>
-  <div class="card"><div class="top"><span>Replay</span></div><button class="mini" id="rLoadBtn">Load replay</button><div id="rLoad" style="display:none"><textarea id="rCode" placeholder="Paste a replay code (CS3.&hellip;)" autocomplete="off" spellcheck="false"></textarea><div id="err"></div><div class="cardbtns"><button class="mini" id="rGo">Watch</button></div></div></div>
+  <div class="card"><div class="top"><span>Replay</span></div><button class="mini" id="rLoadBtn">Load replay</button><div id="rLoad" style="display:none"><textarea id="rCode" placeholder="Paste a replay code (CS4.&hellip;)" autocomplete="off" spellcheck="false"></textarea><div id="err"></div><div class="cardbtns"><button class="mini" id="rGo">Watch</button></div></div></div>
   <div class="card"><div class="top"><span>New game</span></div><button class="mini" id="restart">Restart now</button><small>Abandons the running game (it is not scored). The running game is saved on this device, so you can close the app and come back.</small></div>
   <div class="card"><div class="top"><span>Device info</span></div><button class="mini" id="infoBtn">Show</button><div id="info" style="display:none"></div><small>For bug reports: screenshot this if the layout looks wrong.</small></div>
   <button class="go" id="resume">Resume game</button>
@@ -207,7 +207,7 @@
   // ---------- leaderboard ----------
   let board = []; const BOARD_MAX = 20;
   try { const raw = JSON.parse(localStorage.getItem('settlers-board') || '[]'); board = Array.isArray(raw) ? raw.filter(r => r && typeof r.score === 'number' && typeof r.id === 'number') : [];
-    for (const r of board) if (r.code && !/^CS3\./.test(r.code)) r.code = null; } catch (e) { board = []; }
+    for (const r of board) if (r.code && !/^CS4\./.test(r.code)) r.code = null; } catch (e) { board = []; }
   const trimBoard = () => { if (board.length > BOARD_MAX) board = board.sort((a, b) => b.score - a.score).slice(0, BOARD_MAX); };
   trimBoard();
   const saveBoard = () => { try { localStorage.setItem('settlers-board', JSON.stringify(board)); } catch (e) {} };
@@ -376,15 +376,14 @@
   }
   cv.addEventListener('pointerup', ev => endPtr(ev, false));
   cv.addEventListener('pointercancel', ev => endPtr(ev, true));
-  cv.addEventListener('contextmenu', ev => { ev.preventDefault(); if (sel && (sel.t === 's' || sel.t === 'q') && !rep) { const w = toWorld(ev.clientX, ev.clientY); cmdMove(w[0], w[1]); } });
+  cv.addEventListener('contextmenu', ev => { ev.preventDefault(); if (sel && (sel.t === 's' || sel.t === 'u') && !rep) { const w = toWorld(ev.clientX, ev.clientY); cmdMove(w[0], w[1]); } });
   cv.addEventListener('wheel', ev => { ev.preventDefault(); const r = cv.getBoundingClientRect(); setZoom(T * (ev.deltaY < 0 ? 1.15 : 1 / 1.15), ev.clientX - r.left, ev.clientY - r.top); }, { passive: false });
   const keys = {};
   window.addEventListener('keydown', ev => {
     if (/INPUT|TEXTAREA/.test((ev.target || {}).tagName || '')) return;
     keys[ev.key.toLowerCase()] = true;
     if (ev.key === 'Escape') { mode = null; sel = null; rallyFor = null; renderPanel(true); }
-    const n = +ev.key; if (n >= 1 && n <= 5 && !rep && g && !g.over && !paused) { mode = null; rallyFor = null; sel = { t: 's', n: n - 1 }; renderPanel(true); }
-    if (ev.key === '6' && !rep && g && !g.over && !paused) { mode = null; rallyFor = null; selFree(); }
+    const n = +ev.key; if (n >= 1 && n <= 6 && !rep && g && !g.over && !paused) { mode = null; rallyFor = null; chipTap(n - 1); }
   });
   window.addEventListener('keyup', ev => { keys[ev.key.toLowerCase()] = false; });
   function keyPan(dt) {
@@ -425,29 +424,26 @@
       if (b && !b.dead) { const e = S.act(g, { a: 'y', id: b.id, x, y }); if (e) flash(errText(e), 1.6, 'bad'); else { mark = { x: x + 0.5, y: y + 0.5, t: 1.2 }; flash('Rally point set', 1.4, 'good'); } }
       renderPanel(true); return;
     }
+    // a group (or All) is selected: every tap is a move order, whatever is under the finger (squads, buildings): selecting never gets in the way of moving a big army
+    if (sel && sel.t === 's') { cmdMove(w[0], w[1]); return; }
     const sd = ownSoldierAt(w[0], w[1]);
-    if (sel && (sel.t === 's' || sel.t === 'q')) {
-      if (sd) {            // a tap on one of your squads: in a group it adds it to / takes it out of that group, in a hand-picked selection it adds / removes it
-        if (sel.t === 's' && sel.n < 4) S.act(g, { a: 'g', s: sel.n, id: sd.id });
-        else if (sel.t === 'q') { const i = sel.ids.indexOf(sd.id); if (i >= 0) sel.ids.splice(i, 1); else sel.ids.push(sd.id); if (!sel.ids.length) sel = null; }
-        else sel = { t: 'q', ids: [sd.id] };
-        renderPanel(true); return;
-      }
-      const ob = ownBuildingAt(x, y);
-      if (ob) { sel = { t: 'b', id: ob.id }; renderPanel(true); return; }
-      cmdMove(w[0], w[1]); return;
-    }
-    if (sd) { sel = { t: 'q', ids: [sd.id] }; renderPanel(true); return; }
-    const b = ownBuildingAt(x, y); if (b) { sel = { t: 'b', id: b.id }; renderPanel(true); return; }
+    if (sd) { sel = { t: 'u', id: sd.id }; renderPanel(true); return; }            // a squad is selected on its own (also when another one is selected)
+    const ob = ownBuildingAt(x, y); if (ob) { sel = { t: 'b', id: ob.id }; renderPanel(true); return; }
+    if (sel && sel.t === 'u') { cmdMove(w[0], w[1]); return; }
     sel = null; renderPanel(true);
   }
-  const selIds = () => !sel ? [] : sel.t === 'q' ? S.squadIds(g, sel.ids) : sel.t === 's' ? S.slotIds(g, sel.n) : [];
-  function selFree() { const ids = g.un.filter(u => u.o === 0 && u.hp > 0 && !UT[u.k].civ && !u.sl).map(u => u.id); sel = ids.length ? { t: 'q', ids } : null; if (!ids.length) flash('Every squad is in a group', 1.6); renderPanel(true); }
+  const selIds = () => { if (!sel) return []; if (sel.t === 'u') { const u = g.ent.get(sel.id); return u && u.hp > 0 ? [sel.id] : []; } return sel.t === 's' ? S.slotIds(g, sel.n) : []; };
+  // a tap on group chip i (0..4) or All (5): with one squad selected it adds / removes that squad to / from the group, otherwise it selects the group
+  function chipTap(i) {
+    if (!g || g.over || rep) return;
+    if (sel && sel.t === 'u' && i < 5) { const e = S.act(g, { a: 'g', s: i, id: sel.id }); if (e) flash(errText(e), 1.6, 'bad'); else { const u = g.ent.get(sel.id); flash(u && u.sl === i + 1 ? 'Added to group ' + (i + 1) : 'Taken out of group ' + (i + 1), 1.4, 'good'); } renderPanel(true); return; }
+    const on = sel && sel.t === 's' && sel.n === i; mode = null; rallyFor = null; sel = on ? null : { t: 's', n: i }; renderPanel(true);
+  }
   function cmdMove(wx, wy) {
-    if (!sel || (sel.t !== 's' && sel.t !== 'q') || g.over || paused) return;
+    if (!sel || (sel.t !== 's' && sel.t !== 'u') || g.over || paused) return;
     const x = Math.floor(wx), y = Math.floor(wy);
-    const e = sel.t === 'q' ? S.act(g, { a: 'n', ids: S.squadIds(g, sel.ids), x, y }) : S.act(g, { a: 'm', s: sel.n, x, y });
-    if (e) { flash(sel.t === 's' && sel.n < 4 ? 'No squads in this group yet: tap a squad, then use Save as group' : 'No squads to command', 2, 'bad'); return; }
+    const e = sel.t === 'u' ? S.act(g, { a: 'n', ids: [sel.id], x, y }) : S.act(g, { a: 'm', s: sel.n, x, y });
+    if (e) { flash(sel.t === 's' && sel.n < 5 ? 'This group is empty: select a squad, then tap the group' : 'No squads to command', 2, 'bad'); return; }
     mark = { x: Math.floor(wx) + 0.5, y: Math.floor(wy) + 0.5, t: 1.2 };
   }
   let mark = null;
@@ -485,25 +481,24 @@
   function chip(html, cls, fn) { const b = document.createElement('button'); b.className = 'chip ' + (cls || ''); b.innerHTML = html; b.onclick = fn; return b; }
   const gName = ids => { let s = 0, a = 0, k = 0, f = 0; for (const id of ids) { const u = g.ent.get(id); if (u) { f += S.figs(u); if (u.k === 's') s++; else if (u.k === 'a') a++; else k++; } } const p = [s ? s + (s === 1 ? ' sword squad' : ' sword squads') : '', a ? a + (a === 1 ? ' archer squad' : ' archer squads') : '', k ? k + (k === 1 ? ' knight squad' : ' knight squads') : ''].filter(Boolean); return p.length ? p.join(', ') + ' &middot; ' + f + ' soldiers' : 'empty'; };
   let panelSig = '';
-  const bAffordSig = b => { let s = ''; const d = BT[b.k]; if (d.train) s += S.canAfford(g, scale(UT[d.train].cost, S.GSIZE)) ? 'r' : '-'; if (b.lv < S.MAXLV) s += S.canAfford(g, S.upCost(b)) ? 'u' : '-'; if (b.hp < b.mhp) s += S.canAfford(g, S.repairCost(b)) ? 'e' : '-'; return s; };
+  const bAffordSig = b => { let s = ''; const d = BT[b.k]; if (d.train) s += S.canAfford(g, scale(UT[d.train].cost, S.GSIZE)) ? 'r' : '-'; if (d.up && b.lv < S.MAXLV) s += S.canAfford(g, S.upCost(b)) ? 'u' : '-'; if (b.hp < b.mhp) s += S.canAfford(g, S.repairCost(b)) ? 'e' : '-'; return s; };
   function structSig() {
     if (!g) return '';
-    let s = (mode ? 'P' + mode.k + mode.x + ',' + mode.y + mode.err : '') + (rallyFor ? 'R' + rallyFor : '') + (sel ? sel.t + (sel.id || sel.n || '') + (sel.t === 'q' ? ':' + sel.ids.join('.') : '') : '') + '|';
+    let s = (mode ? 'P' + mode.k + mode.x + ',' + mode.y + mode.err : '') + (rallyFor ? 'R' + rallyFor : '') + (sel ? sel.t + (sel.id || sel.n || '') : '') + '|';
     for (const k of S.BORDER) { s += S.canAfford(g, BT[k].cost) ? '1' : '0'; }
-    for (let i = 0; i < 4; i++) s += '|' + S.slotIds(g, i).length;
+    for (let i = 0; i < 5; i++) s += '|' + S.slotIds(g, i).length;
+    for (let w = 0; w < 2; w++) s += (sel && sel.t === 'b' ? S.canAfford(g, S.rsCost(w, g.rl[0][w] + 1)) ? 'y' : 'n' : '') + g.rl[0][w];
     if (sel && sel.t === 'b') { const b = g.ent.get(sel.id); if (b) s += '#' + b.out + ',' + b.todo + ',' + b.mode + ',' + b.done + ',' + b.lv + ',' + Math.ceil(b.hp / 20) + ',' + b.crew.length + ',' + (g.tick - b.ht < 150 ? 'h' : '') + bAffordSig(b); }
-    if (sel && (sel.t === 's' || sel.t === 'q')) s += '#' + selIds().map(id => id + ':' + S.figs(g.ent.get(id)) + (g.ent.get(id).sl || '')).join(',');
+    if (sel && (sel.t === 's' || sel.t === 'u')) s += '#' + selIds().map(id => id + ':' + S.figs(g.ent.get(id)) + (g.ent.get(id).sl || '')).join(',');
     s += '~' + g.milN[0];
     return s;
   }
   function slotRow() {
-    const row = document.createElement('div'); row.className = 'scroll';
-    for (let i = 0; i < 5; i++) {
-      const n = S.slotIds(g, i).length, on = sel && sel.t === 's' && sel.n === i;
-      row.appendChild(chip('<b>' + (i < 4 ? i + 1 : 'All') + '</b>' + (n || '&ndash;'), (on ? 'on ' : '') + (n ? '' : 'empty'), () => { mode = null; rallyFor = null; sel = on ? null : { t: 's', n: i }; renderPanel(true); }));
+    const row = document.createElement('div'); row.className = 'scroll'; const one = sel && sel.t === 'u' ? g.ent.get(sel.id) : null;
+    for (let i = 0; i < 6; i++) {
+      const n = S.slotIds(g, i).length, on = sel && sel.t === 's' && sel.n === i, has = one && i < 5 && one.sl === i + 1;
+      row.appendChild(chip('<b>' + (i < 5 ? i + 1 : 'All') + '</b>' + (n || '&ndash;'), (on || has ? 'on ' : '') + (n || one ? '' : 'empty'), () => chipTap(i)));
     }
-    const nf = g.un.reduce((c, u) => c + (u.o === 0 && u.hp > 0 && !UT[u.k].civ && !u.sl ? 1 : 0), 0);
-    row.appendChild(chip('<b>Free</b>' + (nf || '&ndash;'), (nf ? '' : 'empty'), () => { mode = null; rallyFor = null; selFree(); }));
     return row;
   }
   function renderPanel(force) {
@@ -513,12 +508,13 @@
     panel.innerHTML = '';
     if (mode) return panelPlace();
     if (sel && sel.t === 'b') { const b = g.ent.get(sel.id); if (b && !b.dead) return panelBuilding(b); sel = null; }
-    if (sel && (sel.t === 's' || sel.t === 'q')) return panelSquads();
+    if (sel && sel.t === 'u' && !selIds().length) sel = null;
+    if (sel && (sel.t === 's' || sel.t === 'u')) return panelSquads();
     const h = document.createElement('div'); h.className = 'ttl'; h.innerHTML = '<span>Build</span><small>Army ' + g.milN[0] + ' soldiers &middot; tap a building to select it</small>'; panel.appendChild(h);
     const row = document.createElement('div'); row.className = 'scroll';
     S.BORDER.forEach((k, i) => { const d = BT[k]; const b = btn('<b>' + d.name + '</b><span class="c">' + costHtml(d.cost) + '</span>', S.canAfford(g, d.cost) ? '' : 'poor', () => beginPlace(k)); row.appendChild(b); });
     panel.appendChild(row); row.scrollLeft = scl;
-    const gh = document.createElement('div'); gh.className = 'ttl'; gh.innerHTML = '<span>Squads</span><small>tap a squad, a group or All, then the map</small>'; panel.appendChild(gh);
+    const gh = document.createElement('div'); gh.className = 'ttl'; gh.innerHTML = '<span>Squads</span><small>tap a squad, or a group or All, then the map</small>'; panel.appendChild(gh);
     panel.appendChild(slotRow());
   }
   function panelPlace() {
@@ -529,8 +525,8 @@
     if (ok && d.job && d.job !== 'plant') { reach = storageReach(mode.x + d.w / 2, mode.y + d.h / 2) ? '' : ' No storage house or town center in reach: its goods would not be collected.'; }
     t.innerHTML = d.info + (mode.err ? ' <b style="color:#f87171">' + errText(mode.err, mode.k) + '.</b>' : (poor ? ' <b style="color:#f87171">Not enough resources.</b>' : ' <b style="color:#86efac">Tap the building again or press Build.</b>')) + '<span style="color:#fbbf24">' + reach + '</span>'; panel.appendChild(t);
     const row = document.createElement('div'); row.className = 'scroll';
-    row.appendChild(btn('<b>Build</b><span class="c">' + costHtml(d.cost) + '</span>', ok && !poor ? 'go' : 'poor', () => confirmPlace()));
     row.appendChild(btn('<b>Cancel</b><small>or Esc</small>', 'red', () => { mode = null; renderPanel(true); }));
+    row.appendChild(btn('<b>Build</b><span class="c">' + costHtml(d.cost) + '</span>', ok && !poor ? 'go' : 'poor', () => confirmPlace()));
     panel.appendChild(row);
   }
   function storageReach(cx, cy) {
@@ -540,7 +536,7 @@
   const lvEffect = b => { const L = b.lv - 1; if (!L) return ''; const d = BT[b.k]; return d.train ? 'recruits ' + 12 * L + '% faster' : d.shoot ? '+' + 10 * L + '% damage' : d.store ? 'carriers ' + 10 * L + '% faster' : 'works ' + 12 * L + '% faster'; };
   function panelBuilding(b) {
     const d = BT[b.k];
-    const h = document.createElement('div'); h.className = 'ttl'; h.innerHTML = '<span>' + d.name + (b.done ? ' &middot; Lv ' + b.lv : ' (building ' + Math.round((1 - b.ct / b.tot) * 100) + '%)') + '</span><small>HP ' + Math.ceil(b.hp) + '/' + b.mhp + (b.done && b.lv > 1 ? ' &middot; ' + lvEffect(b) : '') + '</small>'; panel.appendChild(h);
+    const h = document.createElement('div'); h.className = 'ttl'; h.innerHTML = '<span>' + d.name + (b.done ? (d.research ? '' : ' &middot; Lv ' + b.lv) : ' (building ' + Math.round((1 - b.ct / b.tot) * 100) + '%)') + '</span><small>HP ' + Math.ceil(b.hp) + '/' + b.mhp + (b.done && d.research ? ' &middot; swordsmen Lv ' + g.rl[0][0] + ', archers Lv ' + g.rl[0][1] : '') + (b.done && b.lv > 1 ? ' &middot; ' + lvEffect(b) : '') + '</small>'; panel.appendChild(h);
     const t = document.createElement('div'); t.className = 'hint'; let st = d.info;
     if (b.done && d.prod != null) { st += ' Stock ' + b.out + '/' + d.cap + ' ' + S.RNAME[b.ot].toLowerCase() + '.'; if (!storageReach(b.cx, b.cy)) st += ' <b style="color:#fbbf24">No storage in reach!</b>'; else if (b.out >= d.cap) st += ' <b style="color:#fbbf24">Full: waiting for a carrier.</b>'; }
     if (b.done && d.job === 'hunt' && !S.resNear(g, b)) st += ' <b style="color:#fbbf24">No wood in reach: nothing to hunt.</b>';
@@ -548,6 +544,7 @@
     if (rallyFor === b.id) st = '<b style="color:#86efac">Tap the map to set the rally point.</b>';
     t.innerHTML = st; panel.appendChild(t);
     const row = document.createElement('div'); row.className = 'scroll';
+    row.appendChild(btn('<b>Deselect</b>', '', () => { sel = null; rallyFor = null; renderPanel(true); }));
     if (b.done && d.train) {
       const uk = d.train, c = scale(UT[uk].cost, S.GSIZE);
       if (b.todo > 0) row.appendChild(btn('<b>Cancel recruiting</b><span class="c">back: ' + costHtml(scale(UT[b.kq].cost, S.GSIZE), false) + '</span>', 'red', () => doAct({ a: 'x', id: b.id })));
@@ -555,28 +552,28 @@
       row.appendChild(btn('<b>' + (rallyFor === b.id ? 'Cancel rally' : 'Rally point') + '</b><small>where new soldiers go</small>', rallyFor === b.id ? 'act' : '', () => { rallyFor = rallyFor === b.id ? null : b.id; renderPanel(true); }));
     }
     if (b.done && b.k === 'miner') row.appendChild(btn('<b>Mining: ' + (b.mode ? 'ore' : 'stone') + '</b><small>tap to switch</small>', '', () => doAct({ a: 'o', id: b.id })));
-    if (b.done && b.lv < S.MAXLV) { const c = S.upCost(b); row.appendChild(btn('<b>Upgrade to Lv ' + (b.lv + 1) + '</b><span class="c">' + costHtml(c) + '</span>', S.canAfford(g, c) ? '' : 'poor', () => doAct({ a: 'u', id: b.id }, 'Upgraded'))); }
-    else if (b.done) row.appendChild(btn('<b>Level 9</b><small>the highest level</small>', 'poor', () => {}));
+    if (b.done && d.research) for (let w = 0; w < 2; w++) {
+      const L = g.rl[0][w];
+      if (L >= S.MAXLV) { row.appendChild(btn('<b>' + S.RESEARCH[w].name + ' Lv 9</b><small>the highest level</small>', 'poor', () => {})); continue; }
+      const c = S.rsCost(w, L + 1);
+      row.appendChild(btn('<b>' + S.RESEARCH[w].name + ': Lv ' + L + ' &rarr; ' + (L + 1) + '</b><span class="c">' + costHtml(c) + '</span>', S.canAfford(g, c) ? '' : 'poor', () => doAct({ a: 'r', id: b.id, w }, S.RESEARCH[w].name + ' researched')));
+    }
     if (b.done && b.hp < b.mhp) { const c = S.repairCost(b), hot = g.tick - b.ht < 150; row.appendChild(btn('<b>Repair</b><span class="c">' + costHtml(c) + '</span>', S.canAfford(g, c) && !hot ? '' : 'poor', () => doAct({ a: 'e', id: b.id }, 'Repaired'))); }
+    if (b.done && d.up && b.lv < S.MAXLV) { const c = S.upCost(b); row.appendChild(btn('<b>Upgrade to Lv ' + (b.lv + 1) + '</b><span class="c">' + costHtml(c) + '</span>', S.canAfford(g, c) ? '' : 'poor', () => doAct({ a: 'u', id: b.id }, 'Upgraded'))); }
+    else if (b.done && d.up) row.appendChild(btn('<b>Level 9</b><small>the highest level</small>', 'poor', () => {}));
     if (b.k !== 'tc') { const f = b.done ? 0.5 : 1, rf = [0, 0, 0, 0]; for (let i = 0; i < 4; i++) rf[i] = Math.floor(d.cost[i] * f); row.appendChild(btn('<b>Demolish</b><span class="c">back: ' + costHtml(rf, false) + '</span>', 'red', () => { const id = b.id; sel = null; doAct({ a: 'd', id }); }));
     }
-    row.appendChild(btn('<b>Back</b>', '', () => { sel = null; rallyFor = null; renderPanel(true); }));
     panel.appendChild(row);
   }
   function panelSquads() {
-    const ids = selIds(), q = sel.t === 'q', n = q ? -1 : sel.n;
-    const h = document.createElement('div'); h.className = 'ttl'; h.innerHTML = '<span>' + (q ? (ids.length === 1 ? 'Squad' : ids.length + ' squads') : n < 4 ? 'Group ' + (n + 1) : 'All squads') + '</span><small>' + gName(ids) + '</small>'; panel.appendChild(h);
+    const ids = selIds(), one = sel.t === 'u', n = one ? -1 : sel.n;
+    const h = document.createElement('div'); h.className = 'ttl'; h.innerHTML = '<span>' + (one ? 'Squad' + (g.ent.get(ids[0]).sl ? ' &middot; group ' + g.ent.get(ids[0]).sl : '') : n < 5 ? 'Group ' + (n + 1) : 'All squads') + '</span><small>' + gName(ids) + '</small>'; panel.appendChild(h);
     panel.appendChild(slotRow());
     const t = document.createElement('div'); t.className = 'hint';
-    t.textContent = q ? 'Tap the map to send them there. Tap more squads to add them or take them out. Save them as a group to find them again.' : n < 4 ? 'Tap the map to send the group there. Tap a squad to add it to this group or take it out.' : 'Tap the map to send every squad there. Tap a squad to select it on its own.'; panel.appendChild(t);
+    t.textContent = one ? 'Tap the map to send the squad there. Tap a group number to add it to that group or take it out. Tap another squad to select that one.' : ids.length ? 'Tap anywhere on the map to send ' + (n < 5 ? 'the whole group' : 'every squad') + ' there: squads and buildings under your finger do not matter.' : 'Empty. Select a squad, then tap this group number to put it in.'; panel.appendChild(t);
     const row = document.createElement('div'); row.className = 'scroll';
-    if (q || n === 4) {
-      for (let i = 0; i < 4; i++) row.appendChild(btn('<b>Save as group ' + (i + 1) + '</b><small>' + (S.slotIds(g, i).length ? 'replaces ' + S.slotIds(g, i).length + ' squads' : 'empty now') + '</small>', ids.length ? '' : 'poor', () => { if (!ids.length) return; S.act(g, { a: 'G', s: i, ids }); sel = { t: 's', n: i }; renderPanel(true); }));
-      if (q) row.appendChild(btn('<b>No group</b><small>take them out</small>', ids.some(id => g.ent.get(id).sl) ? '' : 'poor', () => { S.act(g, { a: 'G', s: -1, ids }); renderPanel(true); }));
-    }
-    row.appendChild(btn('<b>Show</b><small>center the map</small>', ids.length ? '' : 'poor', () => { let x = 0, y = 0, c = 0; for (const id of ids) { const u = g.ent.get(id); if (u) { x += u.x; y += u.y; c++; } } if (c) centerOn(x / c, y / c); }));
-    if (!q && n < 4) row.appendChild(btn('<b>Empty group</b><small>squads stay in All</small>', ids.length ? 'red' : 'poor', () => doAct({ a: 'c', s: n })));
     row.appendChild(btn('<b>Deselect</b>', '', () => { sel = null; renderPanel(true); }));
+    if (!one && n < 5) row.appendChild(btn('<b>Disband group</b><small>squads stay</small>', ids.length ? 'red' : 'poor', () => doAct({ a: 'c', s: n })));
     panel.appendChild(row);
   }
 
@@ -629,7 +626,7 @@
       }
     }
   }
-  const BCOL = { tc: ['#9b7b4a', '#6d4e2a'], timber: ['#a7773f', '#6b4423'], forester: ['#5f9a4a', '#3d6f31'], hunter: ['#b0855a', '#6e4a2d'], miner: ['#8d8f97', '#5a5d66'], store: ['#c9a463', '#8b6a32'], barracks: ['#a9503f', '#6e2f25'], archery: ['#4f7f58', '#2f5a39'], tower: ['#9ba0a8', '#6b7079'] };
+  const BCOL = { tc: ['#9b7b4a', '#6d4e2a'], timber: ['#a7773f', '#6b4423'], forester: ['#5f9a4a', '#3d6f31'], hunter: ['#b0855a', '#6e4a2d'], miner: ['#8d8f97', '#5a5d66'], store: ['#c9a463', '#8b6a32'], barracks: ['#a9503f', '#6e2f25'], archery: ['#4f7f58', '#2f5a39'], armory: ['#7d6a93', '#4d4063'], tower: ['#9ba0a8', '#6b7079'] };
   function drawBuilding(b, ghost, valid) {
     const px = sx(b.x), py = sy(b.y), w = b.w * T, h = b.h * T, c = BCOL[b.k], team = b.o === 0 ? BLUE : RED;
     ctx.save(); if (ghost) ctx.globalAlpha = 0.7; else if (!b.done) ctx.globalAlpha = 0.5;

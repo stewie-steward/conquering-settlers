@@ -5,7 +5,7 @@
     o = o || {}; const mode = o.mode || 'attack', attackAt = o.attackAt || 24;
     const cnt = (g, k) => g.bl.filter(b => !b.dead && b.o === 0 && b.k === k).length;
     const WANT = [['timber', 1], ['hunter', 1], ['miner', 1], ['timber', 2], ['barracks', 1], ['miner', 2], ['hunter', 2], ['tower', 1], ['timber', 3], ['store', 1], ['archery', 1], ['forester', 1], ['hunter', 3],
-      ['tower', 2], ['miner', 3], ['barracks', 2], ['store', 2], ['timber', 4], ['forester', 2], ['archery', 2], ['tower', 3], ['miner', 4], ['hunter', 4], ['store', 3], ['tower', 4]];
+      ['tower', 2], ['miner', 3], ['barracks', 2], ['store', 2], ['timber', 4], ['forester', 2], ['archery', 2], ['armory', 1], ['tower', 3], ['miner', 4], ['hunter', 4], ['store', 3], ['tower', 4]];
     const ECON = ['timber', 'hunter', 'miner', 'store', 'forester'];
     let attacking = false, lastCmd = -1000;
     function tiles(g, pred) { const out = []; const tc = g.tcs[0]; for (let i = 0; i < g.N * g.N; i++) if (pred(g, i)) { const dx = (i % g.N) - tc.cx, dy = ((i / g.N) | 0) - tc.cy; out.push([i % g.N, (i / g.N) | 0, dx * dx + dy * dy]); } return out.sort((a, b) => a[2] - b[2] || a[0] - b[0] || a[1] - b[1]); }
@@ -48,9 +48,11 @@
       // upgrades and repairs, like a careful player: the least upgraded producer or recruiting building gets its next level once the plan is done
       if (g.tick % 90 === 0 && !(WANT.some(([k, n]) => have[k] < n && !(mode === 'econ' && !ECON.includes(k)) && !(k === 'tower' && mode !== 'defend' && mode !== 'attack')))) {
         const cap = Math.min(9, 1 + Math.floor(g.tick / S.TPS / 150)); let pick = null;
-        for (const bb of g.bl) if (!bb.dead && bb.o === 0 && bb.done && bb.k !== 'tc' && bb.lv < cap && (mode !== 'econ' || ECON.includes(bb.k)) && (bb.k !== 'tower' || mode !== 'econ') && (!pick || bb.lv < pick.lv)) pick = bb;
+        for (const bb of g.bl) if (!bb.dead && bb.o === 0 && bb.done && bb.k !== 'tc' && S.BT[bb.k].up && bb.lv < cap && (mode !== 'econ' || ECON.includes(bb.k)) && (bb.k !== 'tower' || mode !== 'econ') && (!pick || bb.lv < pick.lv)) pick = bb;
         if (pick) S.act(g, { a: 'u', id: pick.id });
       }
+      // research at the armory (a careful player: the lower track first, once the plan is done)
+      if (g.tick % 150 === 0 && mode !== 'econ' && mode !== 'passive') { const ar = g.bl.find(b => !b.dead && b.o === 0 && b.done && b.k === 'armory'); if (ar) { const lv = g.rl[0], w = lv[0] <= lv[1] ? 0 : 1, cap = Math.min(9, Math.floor((g.tick / S.TPS - 360) / 120)); if (lv[w] < cap) S.act(g, { a: 'r', id: ar.id, w }); } }
       if (g.tick % 150 === 0) for (const bb of g.bl) if (!bb.dead && bb.o === 0 && bb.done && bb.hp < bb.mhp * 0.7) { S.act(g, { a: 'e', id: bb.id }); break; }
       // soldiers: recruit a group whenever one fits (barracks first), all go to a defensive spot, or attack when strong enough
       for (const b of g.bl) if (!b.dead && b.o === 0 && b.done && S.BT[b.k].train && b.todo === 0) S.act(g, { a: 't', id: b.id });
@@ -58,14 +60,14 @@
       let threat = null, td = 28;
       for (const u of raiders) { for (const b of g.bl) { if (b.dead || b.o !== 0) continue; const dx = u.x - b.cx, dy = u.y - b.cy, d = Math.sqrt(dx * dx + dy * dy); if (d < td) { td = d; threat = u; } } }
       if (threat) {
-        if (g.tick - lastCmd >= 60) { S.act(g, { a: 'm', s: 4, x: Math.floor(threat.x), y: Math.floor(threat.y) }); lastCmd = g.tick; }
+        if (g.tick - lastCmd >= 60) { S.act(g, { a: 'm', s: 5, x: Math.floor(threat.x), y: Math.floor(threat.y) }); lastCmd = g.tick; }
       } else if (mode === 'defend' || mode === 'attack') {
         const e = g.tcs[1], vx = e.cx - tc.cx, vy = e.cy - tc.cy, l = Math.sqrt(vx * vx + vy * vy), px = Math.floor(tc.cx + vx / l * 9), py = Math.floor(tc.cy + vy / l * 9);
         if (mode === 'attack' && (g.milN[0] >= attackAt || attacking)) {
           if (!attacking) lastCmd = -1000; attacking = true;
-          if (g.tick - lastCmd >= 300 && !g.tcs[1].dead) { S.act(g, { a: 'm', s: 4, x: Math.floor(g.tcs[1].cx), y: Math.floor(g.tcs[1].y + 5) }); lastCmd = g.tick; }
+          if (g.tick - lastCmd >= 300 && !g.tcs[1].dead) { S.act(g, { a: 'm', s: 5, x: Math.floor(g.tcs[1].cx), y: Math.floor(g.tcs[1].y + 5) }); lastCmd = g.tick; }
           if (g.milN[0] < attackAt / 3) attacking = false;
-        } else if (g.tick - lastCmd >= 600) { S.act(g, { a: 'm', s: 4, x: px, y: py }); lastCmd = g.tick; }
+        } else if (g.tick - lastCmd >= 600) { S.act(g, { a: 'm', s: 5, x: px, y: py }); lastCmd = g.tick; }
       }
     }
     return { step };
