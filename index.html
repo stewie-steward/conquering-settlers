@@ -115,7 +115,7 @@
   <div class="card"><div class="top"><span>Difficulty (enemy strength)</span><b id="diffV">100%</b></div><div class="seg" id="diffSeg"></div><small>Scales the enemy's income and the size of its attack waves, and your score. Applies to the next game.</small></div>
   <div class="card"><div class="top"><span>Map size</span><b id="sizeV"></b></div><div class="seg" id="sizeSeg"></div><small>A bigger map is a longer way to the enemy. Applies to the next game.</small></div>
   <div class="card"><div class="top"><label for="nameIn">Name</label></div><input id="nameIn" type="text" maxlength="12" value="Settler" autocomplete="off" autocapitalize="words" spellcheck="false"><small>Shown on the leaderboard and in replay codes (letters and digits).</small></div>
-  <div class="card"><div class="top"><span>Replay</span></div><button class="mini" id="rLoadBtn">Load replay</button><div id="rLoad" style="display:none"><textarea id="rCode" placeholder="Paste a replay code (CS4.&hellip;)" autocomplete="off" spellcheck="false"></textarea><div id="err"></div><div class="cardbtns"><button class="mini" id="rGo">Watch</button></div></div></div>
+  <div class="card"><div class="top"><span>Replay</span></div><button class="mini" id="rLoadBtn">Load replay</button><div id="rLoad" style="display:none"><textarea id="rCode" placeholder="Paste a replay code (CS5.&hellip;)" autocomplete="off" spellcheck="false"></textarea><div id="err"></div><div class="cardbtns"><button class="mini" id="rGo">Watch</button></div></div></div>
   <div class="card"><div class="top"><span>New game</span></div><button class="mini" id="restart">Restart now</button><small>Abandons the running game (it is not scored). The running game is saved on this device, so you can close the app and come back.</small></div>
   <div class="card"><div class="top"><span>Device info</span></div><button class="mini" id="infoBtn">Show</button><div id="info" style="display:none"></div><small>For bug reports: screenshot this if the layout looks wrong.</small></div>
   <button class="go" id="resume">Resume game</button>
@@ -207,7 +207,7 @@
   // ---------- leaderboard ----------
   let board = []; const BOARD_MAX = 20;
   try { const raw = JSON.parse(localStorage.getItem('settlers-board') || '[]'); board = Array.isArray(raw) ? raw.filter(r => r && typeof r.score === 'number' && typeof r.id === 'number') : [];
-    for (const r of board) if (r.code && !/^CS4\./.test(r.code)) r.code = null; } catch (e) { board = []; }
+    for (const r of board) if (r.code && !/^CS5\./.test(r.code)) r.code = null; } catch (e) { board = []; }
   const trimBoard = () => { if (board.length > BOARD_MAX) board = board.sort((a, b) => b.score - a.score).slice(0, BOARD_MAX); };
   trimBoard();
   const saveBoard = () => { try { localStorage.setItem('settlers-board', JSON.stringify(board)); } catch (e) {} };
@@ -342,6 +342,7 @@
     while (g.ev.length) {
       const e = g.ev.shift();
       if (e.k === 'wave') flash(e.strong ? 'STRONG enemy wave (' + e.size + ' soldiers) is on its way!' : 'Enemy attack wave ' + e.n + ': ' + e.size + ' soldiers are coming', 5, 'bad');
+      if (e.k === 'wave' && e.flank) flash('They avoid your towers: a different route this time', 4, 'bad');
       else if (e.k === 'lost') { flash('A building was destroyed', 3, 'bad'); }
       else if (e.k === 'squad') flash('A squad is ready', 2.5, 'good');
       else if (e.k === 'built') flash('Building finished', 1.6, 'good');
@@ -409,7 +410,7 @@
   }
   function placeAt(wx, wy) {
     const d = BT[mode.k]; mode.x = Math.floor(wx - d.w / 2 + 0.5); mode.y = Math.floor(wy - d.h / 2 + 0.5);
-    mode.err = S.placeError(g, 0, mode.k, mode.x, mode.y);
+    mode.err = S.placeError(g, 0, mode.k, mode.x, mode.y, false, mode.m);
   }
   function tap(cx, cy) {
     if (!g || rep) return;
@@ -449,7 +450,7 @@
   let mark = null;
   function beginPlace(k) {
     if (!g || g.over || paused || rep) return;
-    sel = null; rallyFor = null; mode = { k, x: null, y: null, err: null };
+    sel = null; rallyFor = null; mode = { k, x: null, y: null, err: null, m: 0 };
     // start at the middle of the screen, or the closest valid place to it
     const cxs = Math.floor(cam.x), cys = Math.floor(cam.y), d = BT[k]; let best = null;
     for (let r = 0; r < 12 && !best; r++) for (let dy = -r; dy <= r && !best; dy++) for (let dx = -r; dx <= r; dx++) {
@@ -460,7 +461,7 @@
   }
   function confirmPlace() {
     if (!mode || mode.err) return;
-    const e = S.act(g, { a: 'b', k: mode.k, x: mode.x, y: mode.y });
+    const e = S.act(g, mode.m ? { a: 'b', k: mode.k, x: mode.x, y: mode.y, m: 1 } : { a: 'b', k: mode.k, x: mode.x, y: mode.y });
     if (e) { flash(errText(e, mode.k), 2, 'bad'); mode.err = e; renderPanel(true); return; }
     const k = mode.k; mode = null;
     // keep placing the same kind with a second tap on Build: show the building panel instead
@@ -484,11 +485,11 @@
   const bAffordSig = b => { let s = ''; const d = BT[b.k]; if (d.train) s += S.canAfford(g, scale(UT[d.train].cost, S.GSIZE)) ? 'r' : '-'; if (d.up && b.lv < S.MAXLV) s += S.canAfford(g, S.upCost(b)) ? 'u' : '-'; if (b.hp < b.mhp) s += S.canAfford(g, S.repairCost(b)) ? 'e' : '-'; return s; };
   function structSig() {
     if (!g) return '';
-    let s = (mode ? 'P' + mode.k + mode.x + ',' + mode.y + mode.err : '') + (rallyFor ? 'R' + rallyFor : '') + (sel ? sel.t + (sel.id || sel.n || '') : '') + '|';
+    let s = (mode ? 'P' + mode.k + mode.x + ',' + mode.y + mode.err + mode.m : '') + (rallyFor ? 'R' + rallyFor : '') + (sel ? sel.t + (sel.id || sel.n || '') : '') + '|';
     for (const k of S.BORDER) { s += S.canAfford(g, BT[k].cost) ? '1' : '0'; }
     for (let i = 0; i < 5; i++) s += '|' + S.slotIds(g, i).length;
     for (let w = 0; w < 2; w++) s += (sel && sel.t === 'b' ? S.canAfford(g, S.rsCost(w, g.rl[0][w] + 1)) ? 'y' : 'n' : '') + g.rl[0][w];
-    if (sel && sel.t === 'b') { const b = g.ent.get(sel.id); if (b) s += '#' + b.out + ',' + b.todo + ',' + b.mode + ',' + b.done + ',' + b.lv + ',' + Math.ceil(b.hp / 20) + ',' + b.crew.length + ',' + (g.tick - b.ht < 150 ? 'h' : '') + bAffordSig(b); }
+    if (sel && sel.t === 'b') { const b = g.ent.get(sel.id); if (b) s += '#' + b.out + ',' + b.todo + ',' + b.mode + ',' + b.done + ',' + b.lv + ',' + Math.ceil(b.hp / 20) + ',' + b.crew.length + ',' + b.auto + ',' + (g.tick - b.ht < 150 ? 'h' : '') + bAffordSig(b); }
     if (sel && (sel.t === 's' || sel.t === 'u')) s += '#' + selIds().map(id => id + ':' + S.figs(g.ent.get(id)) + (g.ent.get(id).sl || '')).join(',');
     s += '~' + g.milN[0];
     return s;
@@ -526,6 +527,7 @@
     t.innerHTML = d.info + (mode.err ? ' <b style="color:#f87171">' + errText(mode.err, mode.k) + '.</b>' : (poor ? ' <b style="color:#f87171">Not enough resources.</b>' : ' <b style="color:#86efac">Tap the building again or press Build.</b>')) + '<span style="color:#fbbf24">' + reach + '</span>'; panel.appendChild(t);
     const row = document.createElement('div'); row.className = 'scroll';
     row.appendChild(btn('<b>Cancel</b><small>or Esc</small>', 'red', () => { mode = null; renderPanel(true); }));
+    if (mode.k === 'miner') row.appendChild(btn('<b>Mining: ' + (mode.m ? 'ore' : 'stone') + '</b><small>tap to switch</small>', 'act', () => { mode.m = mode.m ? 0 : 1; if (mode.x != null) mode.err = S.placeError(g, 0, mode.k, mode.x, mode.y, false, mode.m); renderPanel(true); }));
     row.appendChild(btn('<b>Build</b><span class="c">' + costHtml(d.cost) + '</span>', ok && !poor ? 'go' : 'poor', () => confirmPlace()));
     panel.appendChild(row);
   }
@@ -533,14 +535,14 @@
     for (const b of g.bl) { if (b.dead || b.o !== 0 || !BT[b.k].store) continue; const dx = b.cx - cx, dy = b.cy - cy, R = BT[b.k].R; if (dx * dx + dy * dy <= R * R) return true; }
     return false;
   }
-  const lvEffect = b => { const L = b.lv - 1; if (!L) return ''; const d = BT[b.k]; return d.train ? 'recruits ' + 12 * L + '% faster' : d.shoot ? '+' + 10 * L + '% damage' : d.store ? 'carriers ' + 10 * L + '% faster' : 'works ' + 12 * L + '% faster'; };
+  const lvEffect = b => { const L = b.lv - 1; if (!L) return ''; const d = BT[b.k]; if (b.k === 'tc') return '+' + 10 * L + '% damage, carriers ' + 10 * L + '% faster, ' + (2 + (L >> 1)) + ' carriers'; return d.train ? 'recruits ' + 12 * L + '% faster' : d.shoot ? '+' + 10 * L + '% damage' : d.store ? 'carriers ' + 10 * L + '% faster' : 'works ' + 12 * L + '% faster'; };
   function panelBuilding(b) {
     const d = BT[b.k];
     const h = document.createElement('div'); h.className = 'ttl'; h.innerHTML = '<span>' + d.name + (b.done ? (d.research ? '' : ' &middot; Lv ' + b.lv) : ' (building ' + Math.round((1 - b.ct / b.tot) * 100) + '%)') + '</span><small>HP ' + Math.ceil(b.hp) + '/' + b.mhp + (b.done && d.research ? ' &middot; swordsmen Lv ' + g.rl[0][0] + ', archers Lv ' + g.rl[0][1] : '') + (b.done && b.lv > 1 ? ' &middot; ' + lvEffect(b) : '') + '</small>'; panel.appendChild(h);
     const t = document.createElement('div'); t.className = 'hint'; let st = d.info;
     if (b.done && d.prod != null) { st += ' Stock ' + b.out + '/' + d.cap + ' ' + S.RNAME[b.ot].toLowerCase() + '.'; if (!storageReach(b.cx, b.cy)) st += ' <b style="color:#fbbf24">No storage in reach!</b>'; else if (b.out >= d.cap) st += ' <b style="color:#fbbf24">Full: waiting for a carrier.</b>'; }
     if (b.done && d.job === 'hunt' && !S.resNear(g, b)) st += ' <b style="color:#fbbf24">No wood in reach: nothing to hunt.</b>';
-    if (b.done && d.train) st += b.todo > 0 ? ' Recruiting a squad: ' + Math.round((1 - b.q / b.qt) * 100) + '% (' + Math.ceil(b.q / S.TPS) + ' s to go).' : ' Rally point ' + (b.rx >= 0 ? 'set' : 'below the building') + '. New squads are in no group.';
+    if (b.done && d.train) st += b.todo > 0 ? ' Recruiting a squad: ' + Math.round((1 - b.q / b.qt) * 100) + '% (' + Math.ceil(b.q / S.TPS) + ' s to go).' : ' Rally point ' + (b.rx >= 0 ? 'set' : 'below the building') + '. New squads are in no group.' + (b.auto ? ' <b style="color:#86efac">Auto recruiting is on.</b>' : '');
     if (rallyFor === b.id) st = '<b style="color:#86efac">Tap the map to set the rally point.</b>';
     t.innerHTML = st; panel.appendChild(t);
     const row = document.createElement('div'); row.className = 'scroll';
@@ -548,10 +550,11 @@
     if (b.done && d.train) {
       const uk = d.train, c = scale(UT[uk].cost, S.GSIZE);
       if (b.todo > 0) row.appendChild(btn('<b>Cancel recruiting</b><span class="c">back: ' + costHtml(scale(UT[b.kq].cost, S.GSIZE), false) + '</span>', 'red', () => doAct({ a: 'x', id: b.id })));
-      else row.appendChild(btn('<b>Recruit a squad of ' + S.GSIZE + ' ' + UT[uk].name.toLowerCase().replace(' squad', '') + 's</b><span class="c">' + costHtml(c) + '</span>', S.canAfford(g, c) ? 'go' : 'poor', () => doAct({ a: 't', id: b.id })));
+      else row.appendChild(btn('<b>' + (uk === 's' ? 'Soldiers' : 'Archers') + '</b><span class="c">' + costHtml(c) + '</span>', S.canAfford(g, c) ? 'go' : 'poor', () => doAct({ a: 't', id: b.id })));
+      row.appendChild(btn('<b>Auto: ' + (b.auto ? 'on' : 'off') + '</b><small>' + (b.auto ? 'recruits again and again' : 'tap to turn on') + '</small>', b.auto ? 'act' : '', () => doAct({ a: 'z', id: b.id })));
       row.appendChild(btn('<b>' + (rallyFor === b.id ? 'Cancel rally' : 'Rally point') + '</b><small>where new soldiers go</small>', rallyFor === b.id ? 'act' : '', () => { rallyFor = rallyFor === b.id ? null : b.id; renderPanel(true); }));
     }
-    if (b.done && b.k === 'miner') row.appendChild(btn('<b>Mining: ' + (b.mode ? 'ore' : 'stone') + '</b><small>tap to switch</small>', '', () => doAct({ a: 'o', id: b.id })));
+    if (b.k === 'miner') row.appendChild(btn('<b>Mining: ' + (b.mode ? 'ore' : 'stone') + '</b><small>tap to switch</small>', '', () => doAct({ a: 'o', id: b.id })));
     if (b.done && d.research) for (let w = 0; w < 2; w++) {
       const L = g.rl[0][w];
       if (L >= S.MAXLV) { row.appendChild(btn('<b>' + S.RESEARCH[w].name + ' Lv 9</b><small>the highest level</small>', 'poor', () => {})); continue; }
@@ -647,7 +650,7 @@
       if (b.out >= cap) { ctx.fillStyle = '#fbbf24'; ctx.font = 'bold ' + Math.round(T * 0.3) + 'px system-ui'; ctx.fillText('FULL', px + w / 2, py + h + T * 0.32); }
     }
     if (b.done && b.o === 0 && BT[b.k].train && b.todo > 0) { ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.round(T * 0.3) + 'px system-ui'; ctx.fillText('squad ' + Math.round((1 - b.q / b.qt) * 100) + '%', px + w / 2, py + h + T * 0.32); }
-    if (b.done && b.k === 'miner') {         // what the miner digs, seen from above: a grey disc with a rock (stone) or a gold disc with nuggets (ore)
+    if (b.k === 'miner') {         // what the miner digs, seen from above: a grey disc with a rock (stone) or a gold disc with nuggets (ore)
       const mx = px + w / 2, my = py + h * 0.33, mr = Math.max(9, T * 0.4), ore = !!b.mode;
       ctx.fillStyle = ore ? '#e0a526' : '#8b95a1'; ctx.beginPath(); ctx.arc(mx, my, mr, 0, 6.3); ctx.fill(); ctx.strokeStyle = '#10151c'; ctx.lineWidth = 2; ctx.stroke();
       if (!ore) { ctx.fillStyle = '#eef1f5'; ctx.beginPath(); ctx.moveTo(mx - mr * 0.6, my + mr * 0.45); ctx.lineTo(mx - mr * 0.4, my - mr * 0.25); ctx.lineTo(mx + mr * 0.05, my - mr * 0.6); ctx.lineTo(mx + mr * 0.6, my - mr * 0.1); ctx.lineTo(mx + mr * 0.5, my + mr * 0.45); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#5b6470'; ctx.beginPath(); ctx.moveTo(mx + mr * 0.05, my - mr * 0.6); ctx.lineTo(mx + mr * 0.6, my - mr * 0.1); ctx.lineTo(mx + mr * 0.5, my + mr * 0.45); ctx.lineTo(mx + mr * 0.1, my + mr * 0.05); ctx.closePath(); ctx.fill(); }
@@ -721,7 +724,7 @@
     if (sd) { const px = sx(sd[0] + 0.5), py = sy(sd[1] + 0.5); ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px, py + T * 0.4); ctx.lineTo(px, py - T * 0.5); ctx.stroke(); ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.moveTo(px, py - T * 0.5); ctx.lineTo(px + T * 0.4, py - T * 0.35); ctx.lineTo(px, py - T * 0.2); ctx.fill(); }
     if (selB && BT[selB.k].train && selB.done) { const r = S.rallyOf(g, selB), px = sx(r[0] + 0.5), py = sy(r[1] + 0.5); ctx.strokeStyle = 'rgba(134,239,172,.9)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(sx(selB.cx), sy(selB.cy)); ctx.lineTo(px, py); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = '#4ade80'; ctx.beginPath(); ctx.moveTo(px, py - T * 0.55); ctx.lineTo(px + T * 0.4, py - T * 0.4); ctx.lineTo(px, py - T * 0.25); ctx.fill(); ctx.fillRect(px - 1, py - T * 0.55, 2, T * 0.6); }
     if (mark && mark.t > 0) { const px = sx(mark.x), py = sy(mark.y), k = 1 - mark.t / 1.2; ctx.strokeStyle = 'rgba(251,191,36,' + (1 - k) + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, T * (0.3 + k * 0.7), 0, 6.3); ctx.stroke(); }
-    if (mode && mode.x != null) drawBuilding({ k: mode.k, o: 0, x: mode.x, y: mode.y, w: BT[mode.k].w, h: BT[mode.k].h, cx: 0, cy: 0, done: true, hp: 1, mhp: 1, out: 0, ot: 0, tot: 1, ct: 0, lv: 1, todo: 0 }, true, !mode.err);
+    if (mode && mode.x != null) drawBuilding({ k: mode.k, o: 0, x: mode.x, y: mode.y, w: BT[mode.k].w, h: BT[mode.k].h, cx: 0, cy: 0, done: true, hp: 1, mhp: 1, out: 0, ot: 0, tot: 1, ct: 0, lv: 1, todo: 0, mode: mode.m }, true, !mode.err);
     if (g.tick < 40 && !rep) { /* intro: nothing */ }
     drawMini();
   }

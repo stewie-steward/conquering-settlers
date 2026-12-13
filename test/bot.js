@@ -10,10 +10,10 @@
     let attacking = false, lastCmd = -1000;
     function tiles(g, pred) { const out = []; const tc = g.tcs[0]; for (let i = 0; i < g.N * g.N; i++) if (pred(g, i)) { const dx = (i % g.N) - tc.cx, dy = ((i / g.N) | 0) - tc.cy; out.push([i % g.N, (i / g.N) | 0, dx * dx + dy * dy]); } return out.sort((a, b) => a[2] - b[2] || a[0] - b[0] || a[1] - b[1]); }
     function reach(g, x, y) { let best = 1e9; for (const b of g.bl) { if (b.dead || b.o !== 0 || !S.BT[b.k].store) continue; const dx = b.cx - x, dy = b.cy - y, d = Math.sqrt(dx * dx + dy * dy) - S.BT[b.k].R; if (d < best) best = d; } return best; }
-    function place(g, k, near, needReach) {
+    function place(g, k, near, needReach, mm) {
       let best = null, bd = 1e18; const tc = g.tcs[0], r = 24;
       for (let y = Math.max(2, Math.floor(tc.cy - r)); y < Math.min(g.N - 3, tc.cy + r); y++) for (let x = Math.max(2, Math.floor(tc.cx - r)); x < Math.min(g.N - 3, tc.cx + r); x++) {
-        if (S.placeError(g, 0, k, x, y)) continue;
+        if (S.placeError(g, 0, k, x, y, false, mm)) continue;
         const dx = x + 1 - near[0], dy = y + 1 - near[1]; let d = dx * dx + dy * dy;
         if (needReach) { const ex = reach(g, x + 1, y + 1); if (ex > -1.5) d += (ex + 1.5) * (ex + 1.5) * 4; }
         if (d < bd) { bd = d; best = [x, y]; }
@@ -22,16 +22,15 @@
     }
     function tryBuild(g, k, n) {
       const d = S.BT[k]; if (!S.canAfford(g, d.cost)) return false;
-      const tc = g.tcs[0]; let near = [tc.cx, tc.cy], rch = false;
+      const tc = g.tcs[0]; let near = [tc.cx, tc.cy], rch = false, mm = 0;
       if (k === 'timber') { const t = tiles(g, (gg, i) => gg.ter[i] === S.TREE); near = t[Math.min(t.length - 1, n * 3)] || near; rch = true; }
       else if (k === 'hunter') { const t = tiles(g, (gg, i) => S.isWood(gg, i)); near = t[Math.min(t.length - 1, n * 2)] || near; rch = true; }
-      else if (k === 'miner') { const ore = n % 2 === 1; const t = tiles(g, (gg, i) => gg.ter[i] === (ore ? S.ORE : S.ROCK)); near = t[Math.min(t.length - 1, ((n / 2) | 0) * 2)] || near; rch = true; }
+      else if (k === 'miner') { const ore = n % 2 === 1; mm = ore ? 1 : 0; const t = tiles(g, (gg, i) => gg.ter[i] === (ore ? S.ORE : S.ROCK)); near = t[Math.min(t.length - 1, ((n / 2) | 0) * 2)] || near; rch = true; }
       else if (k === 'forester') { const t = g.bl.filter(b => !b.dead && b.o === 0 && b.k === 'timber'); if (t.length) near = [t[0].cx + 3, t[0].cy + 3]; }
       else if (k === 'store') { const ps = g.bl.filter(b => !b.dead && b.o === 0 && S.BT[b.k].prod != null && reach(g, b.cx, b.cy) > -1); const p = ps[0] || g.bl.find(b => !b.dead && b.o === 0 && S.BT[b.k].prod != null); if (p) near = [p.cx, p.cy]; }
       else { const e = g.tcs[1], vx = e.cx - tc.cx, vy = e.cy - tc.cy, l = Math.sqrt(vx * vx + vy * vy); const dd = k === 'tower' ? 8 + n * 2 : 6; near = [tc.cx + vx / l * dd + (k === 'archery' ? 3 : -3), tc.cy + vy / l * dd]; }
-      const p = place(g, k, near, rch); if (!p) return false;
-      const e = S.act(g, { a: 'b', k, x: p[0], y: p[1] });
-      if (k === 'miner' && !e) { const b = g.bl[g.bl.length - 1]; if (n % 2 === 1) S.act(g, { a: 'o', id: b.id }); }
+      const p = place(g, k, near, rch, mm); if (!p) return false;
+      const e = S.act(g, mm ? { a: 'b', k, x: p[0], y: p[1], m: 1 } : { a: 'b', k, x: p[0], y: p[1] });          // a miner is placed with its mode
       return !e;
     }
     function step(g) {

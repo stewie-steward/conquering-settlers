@@ -354,10 +354,124 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   const run2 = lvl => { const gd = S.newGame({ seed: 3 }); gd.ai.nextWave = 1e9; gd.rl[0][0] = lvl; const a = S.addUnit(gd, 0, 's', 20.5, 20.5), e = S.addUnit(gd, 1, 's', 21.5, 20.5); e.dx = -1; a.dx = -1; a.cd = 1e6; let t = 0; while (a.hp === a.mhp && t++ < 100) S.tick(gd); return a.mhp - a.hp; };
   const a0 = run2(0), a9 = run2(9); ok(Math.abs(a0 / a9 - 1.54) < 0.01, 'level 9 swordsmen take 35% less damage (' + a0 + ' -> ' + a9 + ')');
   // replay code of research
-  ok(S.encodeReplay(g, 'T').split('.')[0] === 'CS4', 'replay codes start with CS4');
+  ok(S.encodeReplay(g, 'T').split('.')[0] === 'CS5', 'replay codes start with CS5');
   // the AI builds an armory and researches over a long game
   const ga = S.newGame({ seed: 9 }); ga.tcs[0].hp = ga.tcs[0].mhp = 1e9; ga.ai.nextWave = 1e9; run(ga, 1100);
   const aa = ga.bl.find(b => !b.dead && b.o === 1 && b.k === 'armory'); ok(!!aa, 'the enemy builds an armory'); ok(ga.rl[1][0] + ga.rl[1][1] >= 2, 'and researches (levels ' + ga.rl[1].join('/') + ')'); ok(ga.rl[0][0] === 0, 'your levels are yours alone');
+}
+// --- round 5: tower and town center strength, trees, miner mode, flank waves, auto recruiting, town center upgrades ---
+{
+  const clear = (g, cx, cy, r) => { const N = g.N; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dx = x - cx, dy = y - cy, i = y * N + x; if (dx * dx + dy * dy < r * r && !g.occ[i]) { g.ter[i] = 0; g.amt[i] = 0; g.blk[i] = 0; g.blkM[i] = 0; } } };
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, -0.7]];
+  const duel = (target, kind, n, d, seed) => {
+    const g = S.newGame({ seed, size: 'large' }); g.ai.nextWave = 1e9; let tw;
+    if (target === 'tower') { clear(g, 60, 60, 22); tw = S.addBuilding(g, 0, 'tower', 58, 59, true); } else { tw = g.tcs[0]; clear(g, tw.cx, tw.cy, 22); }
+    const us = [], px = -d[1], py = d[0];
+    for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * 2; us.push(S.addUnit(g, 1, kind, Math.floor(tw.cx + d[0] * 14 + px * o) + 0.5, Math.floor(tw.cy + d[1] * 14 + py * o) + 0.5)); }
+    S.moveGroup(g, us.map(u => u.id), Math.floor(tw.cx), Math.floor(tw.cy), true);
+    for (let t = 0; t < 30 * 300 && !tw.dead && !us.every(u => u.hp <= 0); t++) S.tick(g);
+    return tw.dead ? -1 : Math.round(tw.hp / tw.mhp * 100);
+  };
+  // a lone tower beats one swordsman squad and keeps about 10% of its health; a town center beats two squads with about 10% left (swordsmen and archers, from six sides)
+  const T1 = [], T2 = [], A1 = [], A2 = [];
+  for (const d of dirs) for (const seed of [3, 7]) { T1.push(duel('tower', 's', 1, d, seed)); T2.push(duel('tc', 's', 2, d, seed)); A1.push(duel('tower', 'a', 1, d, seed)); A2.push(duel('tc', 'a', 2, d, seed)); }
+  ok(T1.every(v => v >= 3 && v <= 30), 'a tower alone beats one swordsman squad with 3-30% health left (' + T1.join(',') + ')');
+  ok(T2.every(v => v >= 3 && v <= 30), 'the town center alone beats two swordsman squads with 3-30% health left (' + T2.join(',') + ')');
+  ok(A1.every(v => v > 30), 'a tower beats an archer squad easily (' + A1.join(',') + ')');
+  ok(A2.every(v => v > 30), 'the town center out-ranges archers: two archer squads lose clearly (' + A2.join(',') + ')');
+  ok(S.BT.tc.shoot[0] > 7.2, 'the town center range is more than archers can stand outside of');
+  // towers on trees
+  {
+    const g = S.newGame({ seed: 5 }), N = g.N; rich(g); let spotT = null;
+    for (let y = 3; y < N - 5 && !spotT; y++) for (let x = 3; x < N - 5; x++) {
+      let ok2 = true; for (let yy = y; yy < y + 2; yy++) for (let xx = x; xx < x + 2; xx++) if (g.ter[yy * N + xx] !== S.TREE) ok2 = false;
+      if (ok2 && !S.placeError(g, 0, 'tower', x, y)) { spotT = [x, y]; break; }
+    }
+    ok(!!spotT, 'a tower may be placed over trees'); if (spotT) {
+      ok(S.placeError(g, 0, 'timber', spotT[0], spotT[1]) === 'blocked' && S.placeError(g, 0, 'barracks', spotT[0], spotT[1]) === 'blocked', 'other buildings may not');
+      const d0 = g.dirty; ok(!S.act(g, { a: 'b', k: 'tower', x: spotT[0], y: spotT[1] }), 'built');
+      let trees = 0; for (let yy = spotT[1]; yy < spotT[1] + 2; yy++) for (let xx = spotT[0]; xx < spotT[0] + 2; xx++) if (g.ter[yy * N + xx] === S.TREE) trees++;
+      ok(trees === 0 && g.dirty > d0, 'the trees under the tower are cleared');
+    }
+    // water and rock stay closed, a sapling under the tower is gone with its bookkeeping
+    const g2 = S.newGame({ seed: 5 }); const fo = build(g2, 'forester'); rich(g2); done(g2, fo); run(g2, 20);
+    const sp = g2.sap.length ? g2.sap[0] : null; ok(!!sp, 'the forester planted a sapling');
+    if (sp) { const x = sp.i % g2.N, y = (sp.i / g2.N) | 0, before = fo.sp; const e = S.placeError(g2, 0, 'tower', x, y); if (!e) { S.addBuilding(g2, 0, 'tower', x, y, true); ok(g2.sap.every(q => q.i !== sp.i) && fo.sp === before - 1 + 0 || fo.sp < before, 'a sapling under a tower is removed'); } }
+    const wr = S.newGame({ seed: 5 }); let wat = -1; for (let i = 0; i < wr.N * wr.N; i++) if (wr.ter[i] === S.WATER) { wat = i; break; } ok(wat < 0 || S.placeError(wr, 0, 'tower', wat % wr.N, (wat / wr.N) | 0) !== null, 'water is still closed to towers');
+  }
+  // a miner is placed with its mode
+  {
+    const g = S.newGame({ seed: 6 }); rich(g);
+    let pS = null, pO = null; for (let y = 2; y < g.N - 3; y++) for (let x = 2; x < g.N - 3; x++) { if (!pS && !S.placeError(g, 0, 'miner', x, y, false, 0)) pS = [x, y]; if (!pO && !S.placeError(g, 0, 'miner', x, y, false, 1)) pO = [x, y]; }
+    ok(!!pS && !!pO, 'miner spots for stone and for ore exist');
+    if (pO) { ok(!S.act(g, { a: 'b', k: 'miner', x: pO[0], y: pO[1], m: 1 }), 'ore miner placed'); const b = g.bl[g.bl.length - 1]; ok(b.mode === 1 && b.ot === S.RNAME.indexOf('Ore') && !b.done, 'it digs ore from the start (mode ' + b.mode + ')'); ok(!S.act(g, { a: 'o', id: b.id }) && b.mode === 0, 'and can be switched while it is built'); }
+    if (pS) { const g2 = S.newGame({ seed: 6 }); rich(g2); S.act(g2, { a: 'b', k: 'miner', x: pS[0], y: pS[1] }); const b = g2.bl[g2.bl.length - 1]; ok(b.mode === 0 && b.ot === 2, 'default mode is stone'); }
+    const code = (() => { const g3 = S.newGame({ seed: 6 }); rich(g3); if (pO) S.act(g3, { a: 'b', k: 'miner', x: pO[0], y: pO[1], m: 1 }); const q = g3.bl[g3.bl.length - 1]; S.tick(g3); S.act(g3, { a: 'z', id: q.id }); return S.encodeReplay(g3, 'X'); })();
+    const rp = S.decodeReplay(code); ok(rp && rp.events.length >= 1 && rp.events[0][1].m === 1 && rp.events[0][1].k === 'miner', 'the miner mode survives the replay code');
+    ok(S.decodeReplay('CS5.1.A.1.normal.normal.1:bt3,4,1') === null, 'a mode on a non-miner is refused');
+    if (pO) { const r = S.newReplay(S.decodeReplay(code)); r.g.res = [999, 999, 999, 999]; while (S.replayTick(r)); ok(true, 'replay of it runs'); }
+  }
+  // enemy waves: direct to your town center, now and then around your towers
+  {
+    let flankN = 0, waveN = 0, bad = 0, direct = 0, first = true, minD = 99;
+    for (const seed of [11, 12, 13]) {
+      const g = S.newGame({ seed, size: 'normal' }); rich(g); const P = g.tcs[0], E = g.tcs[1]; P.hp = P.mhp = 1e9;
+      const vx = E.cx - P.cx, vy = E.cy - P.cy, vl = Math.sqrt(vx * vx + vy * vy);
+      const tws = [];
+      for (const [dd, lat] of [[14, -3], [14, 3], [20, 0]]) { const x = Math.floor(P.cx + vx / vl * dd - vy / vl * lat), y = Math.floor(P.cy + vy / vl * dd + vx / vl * lat), p = spot(g, 'tower', 0, [x, y]); if (p) tws.push(S.addBuilding(g, 0, 'tower', p[0], p[1], true)); }
+      for (let w = 0; w < 9; w++) {
+        for (const u of g.un) if (u.o === 1 && !S.UT[u.k].civ) u.hp = 0;
+        S.tick(g);
+        for (let i = 0; i < 6; i++) { const u = S.addUnit(g, 1, 's', E.cx - 2 + i, E.cy + E.h / 2 + 3); u.hx = u.x; u.hy = u.y; }
+        g.ai.nextWave = g.tick + 1; const nw = g.waveLog.length; S.tick(g); S.tick(g);
+        if (g.waveLog.length === nw) continue;
+        const wv = g.waveLog[g.waveLog.length - 1], raiders = g.un.filter(u => u.o === 1 && u.raid && u.hp > 0);
+        waveN++; if (wv.flank) flankN++; else direct++;
+        if (first) { first = false; }
+        if (!wv.flank) { ok(raiders.length && raiders.every(u => (u.wp === null || u.wp === undefined) && Math.abs(u.dx - P.cx) < 8 && Math.abs(u.dy - P.cy) < 10), 'a direct wave marches to your town center (' + raiders.map(u => u.dx.toFixed(0) + ',' + u.dy.toFixed(0)).join(' ') + ' vs ' + P.cx + ',' + P.cy + ')'); }
+        else {
+          ok(raiders.every(u => u.wp && u.wp.every(q => tws.every(t => (q[0] + 0.5 - t.cx) ** 2 + (q[1] + 0.5 - t.cy) ** 2 > 121))), 'flank waypoints');
+          let md = 99, hits = 0; const hp0 = raiders.map(u => u.hp);
+          for (let t = 0; t < 30 * 40; t++) { S.tick(g); for (const u of raiders) if (u.hp > 0) for (const tw of tws) { const d = Math.sqrt((u.x - tw.cx) ** 2 + (u.y - tw.cy) ** 2); if (d < md) md = d; } }
+          for (let i = 0; i < raiders.length; i++) if (raiders[i].hp < hp0[i]) hits++;
+          minD = Math.min(minD, md); if (md <= 7.6) bad++;
+        }
+      }
+    }
+    ok(waveN >= 15, 'enough waves were launched (' + waveN + ')');
+    ok(flankN >= 2 && direct >= 2 * flankN / 2, 'some waves flank, most go direct (' + flankN + ' flank, ' + direct + ' direct)');
+    ok(bad === 0, 'a flank wave never comes into the reach of a tower (closest approach ' + minD.toFixed(1) + ' tiles, ' + bad + ' waves too close)');
+    // towers all around the town center: no way around, so the wave goes direct
+    const g = S.newGame({ seed: 11 }); rich(g); const P = g.tcs[0]; P.hp = P.mhp = 1e9; let nt = 0;
+    for (const [ox, oy] of [[-7, 0], [7, 0], [0, -7], [0, 7], [-7, -7], [7, 7], [-7, 7], [7, -7]]) { const p = spot(g, 'tower', 0, [P.cx + ox, P.cy + oy]); if (p) { S.addBuilding(g, 0, 'tower', p[0], p[1], true); nt++; } }
+    let fl = 0, wn = 0; for (let w = 0; w < 8; w++) { for (const u of g.un) if (u.o === 1 && !S.UT[u.k].civ) u.hp = 0; S.tick(g); for (let i = 0; i < 6; i++) S.addUnit(g, 1, 's', g.tcs[1].cx - 2 + i, g.tcs[1].cy + 4); g.ai.nextWave = g.tick + 1; const nw = g.waveLog.length; S.tick(g); S.tick(g); if (g.waveLog.length > nw) { wn++; if (g.waveLog[g.waveLog.length - 1].flank) fl++; } }
+    ok(nt >= 6 && wn >= 6 && fl === 0, 'a town center ringed by towers cannot be flanked: every wave goes direct (' + nt + ' towers, ' + wn + ' waves, ' + fl + ' flanks)');
+  }
+  // auto recruiting
+  {
+    const g = S.newGame({ seed: 8 }); g.ai.nextWave = 1e9; rich(g); const b = build(g, 'barracks'); done(g, b);
+    ok(b.auto === 0, 'auto recruiting is off by default'); ok(S.act(g, { a: 't', id: b.id }) === null, 'one squad'); run(g, 60); ok(b.todo === 0 && g.un.filter(u => u.o === 0 && u.k === 's').length === 1, 'off: one squad, then nothing more');
+    ok(!S.act(g, { a: 'z', id: b.id }) && b.auto === 1, 'turned on'); run(g, 1); ok(b.todo === 1, 'on: a squad starts by itself'); run(g, 130);
+    const n = g.un.filter(u => u.o === 0 && u.k === 's').length; ok(n >= 4, 'on: squads keep coming (' + n + ' after 2:10)');
+    const r0 = g.res.slice(); g.res = [0, 0, 0, 0]; run(g, 45); const n2 = g.un.filter(u => u.o === 0 && u.k === 's').length; run(g, 40); ok(g.un.filter(u => u.o === 0 && u.k === 's').length === n2 && b.todo === 0, 'without resources it waits'); g.res = [999, 999, 999, 999]; run(g, 1); ok(b.todo === 1, 'and starts again once it can pay');
+    ok(!S.act(g, { a: 'x', id: b.id }) && b.auto === 0 && b.todo === 0, 'cancelling stops the squad and turns auto off'); run(g, 5); ok(b.todo === 0, 'and it stays off');
+    ok(S.act(g, { a: 'z', id: g.tcs[0].id }) === 'none', 'only recruiting buildings have it');
+    const t = S.decodeReplay(S.encodeReplay(g, 'A')); ok(t && t.events.some(e => e[1].a === 'z'), 'the toggle is in the replay code');
+  }
+  // town center upgrades: damage, carrier speed, one more carrier every 2 levels
+  {
+    const g = S.newGame({ seed: 9 }); g.ai.nextWave = 1e9; rich(g); const tc = g.tcs[0]; const carriers = () => g.un.filter(u => u.o === 0 && u.k === 'c' && u.b === tc.id && u.hp > 0).length;
+    ok(carriers() === 2, 'level 1: 2 carriers'); const counts = [];
+    for (let L = 2; L <= 9; L++) { rich(g); ok(!S.act(g, { a: 'u', id: tc.id }), 'upgrade to ' + L); counts.push(carriers()); }
+    ok(counts.join() === '2,3,3,4,4,5,5,6', 'an extra carrier at once on levels 3, 5, 7 and 9 (' + counts.join() + ')');
+    run(g, 1); ok(carriers() === 6, 'no more are made after that');
+    const sm = u => u.sm; g.un.filter(u => u.o === 0 && u.k === 'c').forEach(u => { }); run(g, 2); const cu = g.un.find(u => u.o === 0 && u.k === 'c' && u.b === tc.id); ok(Math.abs(cu.sm - 1.8) < 1e-9, 'carriers are 80% faster at level 9 (' + cu.sm + ')');
+    // damage: a level 9 town center hits 80% harder
+    const en = S.addUnit(g, 1, 's', tc.cx + 6, tc.cy); en.dx = -1; const h0 = en.hp; tc.cd = 0; for (let i = 0; i < 8; i++) S.tick(g);
+    ok(h0 - en.hp > 19 * 1.79, 'level 9 arrows do 80% more damage (' + (h0 - en.hp).toFixed(1) + ')');
+  }
+  // the building labels
+  { const html = require('fs').readFileSync(__dirname + '/../index.html', 'utf8'); ok(html.includes("'Soldiers'") && html.includes("'Archers'") && !/Recruit a squad of/.test(html), 'the recruit buttons are called Soldiers and Archers'); }
 }
 // --- win and lose ---
 {
@@ -403,8 +517,8 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   ok(rp2 && S.hash(rr.g) === S.hash(live) && rr.g.tick === live.tick, 'replay reproduces the game exactly (hash)');
   ok(live.moves.length > 2, 'the test game had moves (' + live.moves.length + ')');
   ok(g.moves.some(m => m[1].a === 'n') && g.moves.some(m => m[1].a === 'g') && g.moves.some(m => m[1].a === 'r') && canon(rp.events) === canon(g.moves.map(m => [m[0], m[1]])), 'squad commands (n, g, research) survive the replay code unchanged');
-  ok(S.decodeReplay('CS4.zz.bad.1.normal.normal.') !== null, 'decode runs');
-  ok(S.decodeReplay('XX9.1.A.1.normal.normal.') === null && S.decodeReplay('CS4.1.A.1.silly.normal.') === null && S.decodeReplay('CS4.1.A.1.normal.normal.1:zz') === null && S.decodeReplay('CS2.1.A.1.normal.normal.') === null && S.decodeReplay('CS4.1.A.1.normal.normal.1:n5,5') === null && S.decodeReplay('CS3.1.A.1.normal.normal.') === null && S.decodeReplay('CS4.1.A.1.normal.normal.1:r5,2') === null && S.decodeReplay('CS1.1.A.1.normal.normal.') === null, 'bad codes and codes of the old rules are refused');
+  ok(S.decodeReplay('CS5.zz.bad.1.normal.normal.') !== null, 'decode runs');
+  ok(S.decodeReplay('XX9.1.A.1.normal.normal.') === null && S.decodeReplay('CS5.1.A.1.silly.normal.') === null && S.decodeReplay('CS5.1.A.1.normal.normal.1:q5') === null && S.decodeReplay('CS2.1.A.1.normal.normal.') === null && S.decodeReplay('CS5.1.A.1.normal.normal.1:n5,5') === null && S.decodeReplay('CS3.1.A.1.normal.normal.') === null && S.decodeReplay('CS4.1.A.1.normal.normal.') === null && S.decodeReplay('CS5.1.A.1.normal.normal.1:r5,2') === null && S.decodeReplay('CS1.1.A.1.normal.normal.') === null, 'bad codes and codes of the old rules are refused');
 }
 console.log(fail ? ('\n' + fail + ' FAILED, ' + pass + ' passed') : ('\nall ' + pass + ' checks passed'));
 process.exit(fail ? 1 : 0);

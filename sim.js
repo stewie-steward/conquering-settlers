@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const TPS = 30, DT = 1 / TPS;
-  const VERSION = 'rules 4';
+  const VERSION = 'rules 5';
   const SIZES = { small: 72, normal: 96, large: 128 };
   const DIFFICULTY = { easy: 0.75, normal: 1, hard: 1.3 };
   const TM = 0, FD = 1, ST = 2, OR = 3;                 // resource indices: timber, food, stone, ore
@@ -18,8 +18,8 @@
   // ---- buildings ----
   // cost = [timber, food, stone, ore]; ct = construction ticks; job: what the crew worker does; rad = work radius; R = carrier radius of a storage
   const BT = {
-    tc:       { name: 'Town center', code: 'TC', w: 3, h: 3, hp: TC_HP, cost: [0, 0, 0, 0], rp: [200, 0, 150, 0], up: [20, 0, 20, 0], ct: 0, store: 1, R: 12, crew: 2, shoot: [6.5, 6, 36],
-                info: 'All goods are kept here. Two carriers collect from producers within 12 tiles. Lose it and the game is lost.' },
+    tc:       { name: 'Town center', code: 'TC', w: 3, h: 3, hp: TC_HP, cost: [0, 0, 0, 0], rp: [200, 0, 150, 0], up: [20, 0, 20, 0], ct: 0, store: 1, R: 12, crew: 2, shoot: [8, 19, 36],     // range 8 (it was 6.5): archers (range 5.5) must not be able to stand outside it; 19 damage: alone it beats two swordsman squads and keeps about 10% of its HP
+                info: 'All goods are kept here. Two carriers collect from producers within 12 tiles. Shoots enemies within 8 tiles (19 damage). Each upgrade: more damage and faster carriers, and an extra carrier every 2 levels. Lose it and the game is lost.' },
     timber:   { name: 'Timber camp', code: 'T', w: 2, h: 2, hp: 300, cost: [25, 0, 0, 0], up: [10, 0, 5, 0], ct: 240, job: 'wood', prod: TM, rad: 9, cap: 8, crew: 1,
                 info: 'A woodcutter fells trees within 9 tiles (3 timber per trip). Needs trees nearby.' },
     forester: { name: 'Forester', code: 'Fo', w: 2, h: 2, hp: 250, cost: [30, 0, 0, 0], up: [10, 0, 5, 0], ct: 270, job: 'plant', rad: 6, crew: 1,
@@ -36,9 +36,10 @@
                 info: 'Recruits one squad of 5 archers at a time (8 timber and 8 food per archer, 42 s for the squad).' },
     armory:   { name: 'Armory', code: 'Ar', w: 3, h: 3, hp: 500, cost: [50, 0, 30, 15], ct: 450, research: 1,
                 info: 'Research for your swordsmen and archers, up to level 9 each: +10% damage and 6% less damage taken per level. Stays with you once researched.' },
-    tower:    { name: 'Tower', code: 'Tw', w: 2, h: 2, hp: 450, cost: [20, 0, 40, 0], up: [15, 0, 25, 0], ct: 360, shoot: [7.5, 9, 36],
-                info: 'Shoots enemies within 7.5 tiles (9 damage).' },
+    tower:    { name: 'Tower', code: 'Tw', w: 2, h: 2, hp: 450, cost: [20, 0, 40, 0], up: [15, 0, 25, 0], ct: 360, shoot: [7.5, 24, 36],     // 24 damage: alone it beats one swordsman squad and keeps about 10% of its HP (knight squads, which only come in strong waves, still win)
+                info: 'Shoots enemies within 7.5 tiles (24 damage). Can be built over trees (they are cleared).' },
   };
+  const crewN = b => BT[b.k].crew + (b.k === 'tc' ? (b.lv - 1) >> 1 : 0);          // the town center gets one more carrier every 2 upgrade levels
   const BORDER = ['tower', 'timber', 'miner', 'hunter', 'forester', 'store', 'barracks', 'archery', 'armory'];
   const RESEARCH = [{ name: 'Swordsmen', base: [0, 0, 10, 8] }, { name: 'Archers', base: [12, 0, 6, 6] }];     // tracks: 0 swordsmen (and knights), 1 archers; cost of level L = base * L * (L + 9) / 10
   const RS_DMG = 0.10, RS_ARM = 0.06;
@@ -230,10 +231,10 @@
   }
   const isTree = (g, i) => g.ter[i] === TREE, isRock = (g, i) => g.ter[i] === ROCK || g.ter[i] === ORE;
   // returns null if the building may be placed, otherwise a reason
-  function placeError(g, o, k, x, y, ai) {
+  function placeError(g, o, k, x, y, ai, mm) {
     const d = BT[k], N = g.N; if (!d || k === 'tc') return 'type';
     if (x < 1 || y < 1 || x + d.w > N - 1 || y + d.h > N - 1) return 'edge';
-    for (let yy = y; yy < y + d.h; yy++) for (let xx = x; xx < x + d.w; xx++) { const i = yy * N + xx; if (g.ter[i] !== GRASS || g.occ[i]) return 'blocked'; }
+    for (let yy = y; yy < y + d.h; yy++) for (let xx = x; xx < x + d.w; xx++) { const i = yy * N + xx; const t = g.ter[i]; if (g.occ[i] || (t !== GRASS && !(k === 'tower' && (t === TREE || t === SAP)))) return 'blocked'; }
     const cx = x + d.w / 2, cy = y + d.h / 2;
     if (ai) {      // the AI keeps a 1 tile gap between its buildings so the village stays walkable
       for (let yy = y - 1; yy <= y + d.h; yy++) for (let xx = x - 1; xx <= x + d.w; xx++) if (xx >= 0 && yy >= 0 && xx < N && yy < N && g.occ[yy * N + xx]) return 'blocked';
@@ -247,7 +248,7 @@
     if (!near) return 'far';
     if (k === 'timber' && countNear(g, cx, cy, d.rad, isTree) < 2) return 'nores';
     if (k === 'hunter' && countNear(g, cx, cy, d.rad, isWood) < 1) return 'nores';
-    if (k === 'miner' && countNear(g, cx, cy, d.rad, isRock) < 2) return 'nores';
+    if (k === 'miner' && countNear(g, cx, cy, d.rad, mm ? (gg, i) => gg.ter[i] === ORE : (gg, i) => gg.ter[i] === ROCK) < 2) return 'nores';
     return null;
   }
 
@@ -255,8 +256,16 @@
   function addBuilding(g, o, k, x, y, done) {
     const d = BT[k], N = g.N;
     const b = { id: g.nid++, o, k, x, y, w: d.w, h: d.h, cx: x + d.w / 2, cy: y + d.h / 2, hp: d.hp, mhp: d.hp, done: !!done, ct: done ? 0 : d.ct, tot: d.ct,
-      out: 0, ot: d.prod == null ? 0 : d.prod, rsv: 0, crew: [], rt: 0, mode: 0, q: 0, qt: 0, todo: 0, kq: 0, rx: -1, ry: -1, lv: 1, ht: -9999, cd: 0, dead: false, sp: 0, nr: 0 };
-    for (let yy = y; yy < y + d.h; yy++) for (let xx = x; xx < x + d.w; xx++) { const i = yy * N + xx; g.occ[i] = b.id; g.blk[i] = 1; g.blkM[i] = 1; }
+      out: 0, ot: d.prod == null ? 0 : d.prod, rsv: 0, crew: [], rt: 0, mode: 0, q: 0, qt: 0, todo: 0, kq: 0, rx: -1, ry: -1, lv: 1, ht: -9999, cd: 0, dead: false, sp: 0, nr: 0, auto: 0 };
+    let cleared = false;
+    for (let yy = y; yy < y + d.h; yy++) for (let xx = x; xx < x + d.w; xx++) {
+      const i = yy * N + xx; g.occ[i] = b.id; g.blk[i] = 1; g.blkM[i] = 1;
+      if (g.ter[i] === TREE || g.ter[i] === SAP) {         // a tower may stand on trees: they are cleared
+        if (g.ter[i] === SAP) for (let q = g.sap.length - 1; q >= 0; q--) if (g.sap[q].i === i) { const f = g.ent.get(g.sap[q].b); if (f) f.sp--; g.sap.splice(q, 1); }
+        g.ter[i] = GRASS; g.amt[i] = 0; cleared = true;
+      }
+    }
+    if (cleared) g.dirty++;
     g.bl.push(b); g.ent.set(b.id, b);
     for (const u of g.un) {         // units standing where a building is placed step out of it
       if (u.hp <= 0 || u.x < x || u.x >= x + d.w || u.y < y || u.y >= y + d.h) continue;
@@ -267,7 +276,7 @@
   }
   function addUnit(g, o, k, x, y) {
     const d = UT[k];
-    const hp = d.hp * (d.fig || 1), u = { id: g.nid++, o, k, x, y, hp, mhp: hp, b: 0, st: 0, tm: 0, c: 0, ct: 0, path: null, pi: 0, pg: -1, tg: 0, dx: -1, dy: -1, cd: 0, grp: 0, raid: 0, hx: -1, hy: -1, pw: 0, rp: 0, sl: 0, mi: 0, sm: 1, pc: 0 };
+    const hp = d.hp * (d.fig || 1), u = { id: g.nid++, o, k, x, y, hp, mhp: hp, b: 0, st: 0, tm: 0, c: 0, ct: 0, path: null, pi: 0, pg: -1, tg: 0, dx: -1, dy: -1, cd: 0, grp: 0, raid: 0, hx: -1, hy: -1, pw: 0, rp: 0, sl: 0, mi: 0, sm: 1, pc: 0, wp: null, wi: 0 };
     g.un.push(u); g.ent.set(u.id, u);
     return u;
   }
@@ -282,7 +291,7 @@
   function onDone(g, b) {
     b.done = true; b.ct = 0; b.hp = b.mhp;
     const d = BT[b.k];
-    if (d.crew) for (let i = 0; i < d.crew; i++) spawnCrew(g, b);
+    if (d.crew) for (let i = 0; i < crewN(b); i++) spawnCrew(g, b);
     if (b.o === 0 && g.tick > 0) g.ev.push({ k: 'built', id: b.id, tick: g.tick });
   }
   function spawnCrew(g, b) {
@@ -452,9 +461,12 @@
     switch (a.a) {
       case 'b': {
         const d = BT[a.k]; if (!d || a.k === 'tc' || !num(a.x) || !num(a.y)) return 'type';
-        const e = placeError(g, 0, a.k, a.x, a.y, false); if (e) return e;
+        const mm = a.k === 'miner' && a.m ? 1 : 0;
+        const e = placeError(g, 0, a.k, a.x, a.y, false, mm); if (e) return e;
         if (!canAfford(g, d.cost)) return 'res';
-        pay(g, d.cost, 1); addBuilding(g, 0, a.k, a.x, a.y, false); g.built++; return null;
+        pay(g, d.cost, 1); const nb = addBuilding(g, 0, a.k, a.x, a.y, false); g.built++;
+        if (mm) { nb.mode = 1; nb.ot = OR; }          // a miner is placed with its mode already chosen
+        return null;
       }
       case 'd': {
         const b = g.ent.get(a.id); if (!b || !b.k || !BT[b.k] || b.o !== 0 || b.dead || b.k === 'tc' || !BT[b.k].hp) return 'none';
@@ -500,7 +512,11 @@
       case 'x': {            // stop recruiting: the squad that is not trained yet is paid back
         const b = g.ent.get(a.id); if (!b || b.o !== 0 || b.dead || b.todo <= 0) return 'none';
         const c = squadCost(b.kq); for (let i = 0; i < 4; i++) g.rs[0][i] += c[i];
-        b.todo = 0; b.q = 0; return null;
+        b.todo = 0; b.q = 0; b.auto = 0; return null;          // cancelling also turns auto recruiting off
+      }
+      case 'z': {            // auto recruiting on / off (default off): the next squad starts as soon as the last one is out and it can be paid
+        const b = g.ent.get(a.id); if (!b || b.o !== 0 || b.dead || !b.done || !BT[b.k].train) return 'none';
+        b.auto = b.auto ? 0 : 1; return null;
       }
       case 'y': {            // rally point of a recruiting building
         const b = g.ent.get(a.id); if (!b || b.o !== 0 || b.dead || !BT[b.k] || !BT[b.k].train || !num(a.x) || !num(a.y)) return 'none';
@@ -515,7 +531,7 @@
       case 'u': {            // upgrade
         const b = g.ent.get(a.id); if (!b || b.o !== 0 || b.dead || !b.done || b.lv >= MAXLV || !BT[b.k].up) return 'none';
         const c = upCost(b); if (!canAfford(g, c)) return 'res';
-        pay(g, c, 1); b.lv++; return null;
+        pay(g, c, 1); b.lv++; if (b.k === 'tc' && b.lv % 2 === 1) spawnCrew(g, b); return null;
       }
       case 'o': { const b = g.ent.get(a.id); if (!b || b.o !== 0 || b.k !== 'miner') return 'none'; b.mode = b.mode ? 0 : 1; if (b.out === 0) b.ot = b.mode ? OR : ST; return null; }
     }
@@ -537,7 +553,7 @@
       for (let c = 0; c < row.length; c++) {
         const lat = (c - (row.length - 1) / 2) * 2, fw = ((rows - 1) / 2 - r) * 2, ox = Math.round(lx * lat + fx * fw), oy = Math.round(ly * lat + fy * fw);
         const f = nearestFree(g, x + ox, y + oy, 4, used) || nearestFree(g, x, y, 10, used) || nearestFree(g, x, y, 10); if (!f) continue;
-        used[f[1] * g.N + f[0]] = true; const u = row[c].u; u.dx = f[0] + 0.5; u.dy = f[1] + 0.5; u.path = null; u.tg = 0; u.raid = raid ? 1 : 0; u.pw = 0; u.hx = -1;
+        used[f[1] * g.N + f[0]] = true; const u = row[c].u; u.dx = f[0] + 0.5; u.dy = f[1] + 0.5; u.path = null; u.tg = 0; u.raid = raid ? 1 : 0; u.pw = 0; u.hx = -1; u.wp = null; u.wi = 0;
       }
     }
   }
@@ -627,14 +643,21 @@
     // no target: walk to the destination
     if (u.dx >= 0) {
       const ddx = u.dx - u.x, ddy = u.dy - u.y;
-      if (ddx * ddx + ddy * ddy < 0.35) { u.dx = -1; u.path = null; if (u.raid) raidNext(g, u); return; }
+      if (ddx * ddx + ddy * ddy < 0.35) { u.dx = -1; u.path = null; if (nextWp(g, u)) return; if (u.raid) raidNext(g, u); return; }
       if (u.pw > g.tick) return;
       if (!u.path || u.rp) { const r = pathTo(g, u, Math.floor(u.dx), Math.floor(u.dy), false); if (r === 0) { u.dx = -1; u.path = null; } if (r !== 1) return; }
       if (follow(g, u)) { u.path = null; if (Math.abs(u.dx - u.x) + Math.abs(u.dy - u.y) > 1.2) u.dx = -1; }
       return;
     }
+    if (nextWp(g, u)) return;
     if (u.raid) { raidNext(g, u); return; }
     if (u.hx >= 0 && (g.tick + u.id) % 30 === 0) { const hx = u.hx - u.x, hy = u.hy - u.y; if (hx * hx + hy * hy > 36) { u.dx = u.hx; u.dy = u.hy; u.path = null; u.pw = 0; } }
+  }
+  // a raider on a detour (u.wp = list of tiles, u.wi = next one) walks leg by leg; each unit gets its own free tile near the waypoint
+  function nextWp(g, u) {
+    if (!u.wp || u.wi >= u.wp.length) { u.wp = null; return false; }
+    const w = u.wp[u.wi++], f = nearestFree(g, w[0] + (u.id % 3) - 1, w[1] + (((u.id / 3) | 0) % 3) - 1, 4); if (!f) return false;
+    u.dx = f[0] + 0.5; u.dy = f[1] + 0.5; u.path = null; u.pw = 0; return true;
   }
   function raidNext(g, u) {            // a raider with nothing in sight walks on to the nearest enemy building
     if ((g.tick + u.id) % 20 !== 0) return;
@@ -817,7 +840,7 @@
     const tx = E.cx + vx / vl * (k === 'tower' ? 9 + (g.ai.n < 4 ? 0 : 3) : 7), ty = E.cy + vy / vl * (k === 'tower' ? 9 + (g.ai.n < 4 ? 0 : 3) : 7);
     const R = 22;
     for (let y = Math.max(2, Math.floor(E.cy - R)); y < Math.min(g.N - 3, E.cy + R); y++) for (let x = Math.max(2, Math.floor(E.cx - R)); x < Math.min(g.N - 3, E.cx + R); x++) {
-      if (placeError(g, 1, k, x, y, true)) continue;
+      if (placeError(g, 1, k, x, y, true, e.mode)) continue;
       const cx = x + d.w / 2, cy = y + d.h / 2;
       let sc;
       if (prod || k === 'forester') {
@@ -849,7 +872,7 @@
     let due = false; for (const e of ai.slots) if (!e.id && tick >= e.at) { due = true; break; }
     // upgrades: now and then the least upgraded building of a kind gets its next level
     if (tick >= ai.nextUp && !due) {
-      const order = ['timber', 'miner', 'hunter', 'barracks', 'archery', 'store', 'tower'], cap = Math.min(MAXLV, 1 + Math.floor(tick / TPS / 150));
+      const order = ['timber', 'miner', 'hunter', 'barracks', 'archery', 'store', 'tower', 'tc'], cap = Math.min(MAXLV, 1 + Math.floor(tick / TPS / 150));
       let pick = null;
       for (const k of order) { for (const b of g.bl) if (!b.dead && b.o === 1 && b.done && b.k === k && b.lv < cap && (!pick || b.lv < pick.lv)) pick = b; if (pick) break; }
       if (pick) { const c = upCost(pick); if (canAfford(g, c, 1)) { pay(g, c, 1, 1); pick.lv++; ai.nextUp = tick + Math.floor(75 * TPS / g.dm); } }
@@ -884,6 +907,29 @@
     // waves
     if (tick >= ai.nextWave) launchWave(g);
   }
+  const FLANK_CHANCE = 0.35, TOWER_AVOID = 11;       // avoid radius around a tower's center: its range 7.5, the 7 tiles within which raiders attack a building they pass, and the spread of a marching group
+  // route of a flank wave: A* with every tile within TOWER_AVOID of one of your towers closed. Returns { target, wps } or null (no towers, or no way around them)
+  function flankRoute(g, send, tc) {
+    const N = g.N, towers = g.bl.filter(b => !b.dead && b.o === 0 && b.k === 'tower'); if (!towers.length) return null;
+    const mask = new Uint8Array(g.blk), R2 = TOWER_AVOID * TOWER_AVOID;
+    for (const t of towers) for (let y = Math.max(0, Math.floor(t.cy - TOWER_AVOID)); y <= Math.min(N - 1, Math.ceil(t.cy + TOWER_AVOID)); y++) for (let x = Math.max(0, Math.floor(t.cx - TOWER_AVOID)); x <= Math.min(N - 1, Math.ceil(t.cx + TOWER_AVOID)); x++) {
+      const dx = x + 0.5 - t.cx, dy = y + 0.5 - t.cy; if (dx * dx + dy * dy <= R2) mask[y * N + x] = 1;
+    }
+    let sx = 0, sy = 0; for (const u of send) { sx += u.x; sy += u.y; } sx = Math.floor(sx / send.length); sy = Math.floor(sy / send.length);
+    if (mask[sy * N + sx] || g.blk[sy * N + sx]) { const f = nearestFree(g, sx, sy, 5); if (!f || mask[f[1] * N + f[0]]) return null; sx = f[0]; sy = f[1]; }
+    const cands = [tc]; const others = g.bl.filter(b => !b.dead && b.o === 0 && b !== tc && b.k !== 'tower');
+    others.sort((p, q) => { const dp = (p.cx - sx) * (p.cx - sx) + (p.cy - sy) * (p.cy - sy), dq = (q.cx - sx) * (q.cx - sx) + (q.cy - sy) * (q.cy - sy); return dp - dq || p.id - q.id; });
+    for (const o of others) { if (cands.length >= 7) break; cands.push(o); }
+    for (const c of cands) {
+      const direct = astar(g, sx, sy, c.x, c.y, true, c.x + c.w - 1, c.y + c.h - 1);
+      const path = astar(g, sx, sy, c.x, c.y, true, c.x + c.w - 1, c.y + c.h - 1, mask);
+      if (!path || !path.length || (direct && path.length > direct.length * 3 + 20)) continue;
+      const wps = []; for (let i = 4; i < path.length; i += 5) wps.push([path[i] % N, (path[i] / N) | 0]);
+      const last = path[path.length - 1]; if (!wps.length || wps[wps.length - 1][0] !== last % N || wps[wps.length - 1][1] !== ((last / N) | 0)) wps.push([last % N, (last / N) | 0]);
+      return { target: c, wps };
+    }
+    return null;
+  }
   function launchWave(g) {
     const ai = g.ai, n = ai.n + 1, dm = g.dm;
     const sz = Math.floor((3 + 2 * n) * dm * (ai.strong ? 1.9 : 1));
@@ -894,17 +940,21 @@
     const send = []; let sent = 0;                                     // wave sizes are in soldiers; squads go until the size is (nearly) reached
     for (const u of pool) { if (sent >= sz - 2 && send.length) break; send.push(u); sent += figs(u); }
     ai.n = n;
+    const flankRoll = g.rng() < FLANK_CHANCE;
+    let flank = false;
     if (send.length) {
-      // first three waves go for the nearest building, later ones alternate between the town center and the nearest building
-      let tb = (n > 3 && n % 2 === 0) ? g.tcs[0] : nearestEnemyBuilding(g, 1, g.tcs[1].cx, g.tcs[1].cy);
-      if (!tb || tb.dead) tb = g.tcs[0];
+      // a wave marches on your town center, mostly on the direct path. Now and then (from the second wave on, when you have towers) it takes a route that stays out of every tower's reach:
+      // to the town center if there is such a way, otherwise to the building that is reachable that way; with no such route it goes direct after all
+      let tb = g.tcs[0], wps = null;
+      if (n >= 2 && flankRoll) { const r = flankRoute(g, send, tb); if (r) { flank = true; tb = r.target; wps = r.wps; } }
       const f = nearestFree(g, Math.floor(tb.cx), Math.floor(tb.y + tb.h), 6) || [Math.floor(tb.cx), Math.floor(tb.cy)];
-      moveGroup(g, send.map(u => u.id), f[0], f[1], true);
+      if (wps && wps.length) { const first = wps[0]; moveGroup(g, send.map(u => u.id), first[0], first[1], true); for (const u of send) { u.wp = wps.slice(1).concat([[f[0], f[1]]]); u.wi = 0; } }
+      else moveGroup(g, send.map(u => u.id), f[0], f[1], true);
       for (const u of send) u.hx = -1;
       if (ai.strong) ai.heavy = 0;
     }
-    g.waveLog.push({ n, strong: ai.strong, tick: g.tick, size: sent, squads: send.length, target: send.length ? 1 : 0 });
-    g.ev.push({ k: 'wave', n, strong: ai.strong, size: sent, squads: send.length, tick: g.tick });
+    g.waveLog.push({ n, strong: ai.strong, tick: g.tick, size: sent, squads: send.length, target: send.length ? 1 : 0, flank });
+    g.ev.push({ k: 'wave', n, strong: ai.strong, size: sent, squads: send.length, tick: g.tick, flank });
     // schedule the next one; a strong wave is never one of the first three
     const iv = (100 + Math.floor(g.rng() * 40)) * (dm < 1 ? 1.2 : dm > 1 ? 0.85 : 1);
     ai.nextWave = g.tick + Math.floor(iv * TPS);
@@ -956,10 +1006,10 @@
       if (b.dead) continue;
       if (!b.done) { if (--b.ct <= 0) onDone(g, b); continue; }
       const d = BT[b.k];
-      if (d.crew) { const alive = b.crew.length; let n = 0; for (const id of b.crew) { const u = g.ent.get(id); if (u && u.hp > 0) n++; } if (n < alive) { b.crew = b.crew.filter(id => { const u = g.ent.get(id); return u && u.hp > 0; }); } if (b.crew.length < d.crew) { if (++b.rt >= 450) { b.rt = 0; spawnCrew(g, b); } } else b.rt = 0; }
+      if (d.crew) { const alive = b.crew.length; let n = 0; for (const id of b.crew) { const u = g.ent.get(id); if (u && u.hp > 0) n++; } if (n < alive) { b.crew = b.crew.filter(id => { const u = g.ent.get(id); return u && u.hp > 0; }); } if (b.crew.length < crewN(b)) { if (++b.rt >= 450) { b.rt = 0; spawnCrew(g, b); } } else b.rt = 0; }
       if (b.o === 0) {
         if (d.shoot) shootTick(g, b);
-        if (d.train) { trainTick(g, b); training += b.todo; }
+        if (d.train) { trainTick(g, b); if (b.auto && b.todo <= 0) { const k = BT[b.k].train, c = squadCost(k); if (canAfford(g, c)) { pay(g, c, 1); b.todo = 1; b.kq = k; b.q = b.qt = squadTicks(b, k); } } training += b.todo; }
       }
     }
     g.trainingN = training;
@@ -1007,7 +1057,7 @@
     const mv = g.moves.map(([t, a]) => {
       const T = t.toString(36) + ':';
       switch (a.a) {
-        case 'b': return T + 'b' + KC[a.k] + t36(a.x) + ',' + t36(a.y);
+        case 'b': return T + 'b' + KC[a.k] + t36(a.x) + ',' + t36(a.y) + (a.m ? ',1' : '');
         case 'm': return T + 'm' + t36(a.s) + ',' + t36(a.x) + ',' + t36(a.y);
         case 'y': return T + 'y' + t36(a.id) + ',' + t36(a.x) + ',' + t36(a.y);
         case 'g': return T + 'g' + t36(a.s) + ',' + t36(a.id);
@@ -1017,24 +1067,24 @@
         default: return T + a.a + t36(a.id);
       }
     });
-    return 'CS4.' + g.seed.toString(36) + '.' + name + '.' + g.tick.toString(36) + '.' + g.difficulty + '.' + g.size + '.' + mv.join('_');
+    return 'CS5.' + g.seed.toString(36) + '.' + name + '.' + g.tick.toString(36) + '.' + g.difficulty + '.' + g.size + '.' + mv.join('_');
   }
   function decodeReplay(code) {
     const p = String(code || '').trim().split('.');
-    if (p.length !== 7 || p[0] !== 'CS4') return null;
+    if (p.length !== 7 || p[0] !== 'CS5') return null;
     const seed = parseInt(p[1], 36), end = parseInt(p[3], 36);
     if (!isFinite(seed) || !isFinite(end) || !DIFFICULTY[p[4]] || !SIZES[p[5]] || !/^[A-Za-z0-9]{1,12}$/.test(p[2])) return null;
     const ev = [], P = v => parseInt(v, 36);
     if (p[6]) for (const tok of p[6].split('_')) {
       let m;
-      if ((m = /^([0-9a-z]+):b([a-z])([0-9a-z]+),([0-9a-z]+)$/.exec(tok))) { if (!CK[m[2]]) return null; ev.push([P(m[1]), { a: 'b', k: CK[m[2]], x: P(m[3]), y: P(m[4]) }]); }
+      if ((m = /^([0-9a-z]+):b([a-z])([0-9a-z]+),([0-9a-z]+)(,1)?$/.exec(tok))) { if (!CK[m[2]]) return null; const be = { a: 'b', k: CK[m[2]], x: P(m[3]), y: P(m[4]) }; if (m[5]) { if (be.k !== 'miner') return null; be.m = 1; } ev.push([P(m[1]), be]); }
       else if ((m = /^([0-9a-z]+):m([0-9a-z]+),([0-9a-z]+),([0-9a-z]+)$/.exec(tok))) ev.push([P(m[1]), { a: 'm', s: P(m[2]), x: P(m[3]), y: P(m[4]) }]);
       else if ((m = /^([0-9a-z]+):y([0-9a-z]+),([0-9a-z]+),([0-9a-z]+)$/.exec(tok))) ev.push([P(m[1]), { a: 'y', id: P(m[2]), x: P(m[3]), y: P(m[4]) }]);
       else if ((m = /^([0-9a-z]+):g([0-9a-z]+),([0-9a-z]+)$/.exec(tok))) ev.push([P(m[1]), { a: 'g', s: P(m[2]), id: P(m[3]) }]);
       else if ((m = /^([0-9a-z]+):c([0-9a-z]+)$/.exec(tok))) ev.push([P(m[1]), { a: 'c', s: P(m[2]) }]);
       else if ((m = /^([0-9a-z]+):n([0-9a-z]+),([0-9a-z]+),([0-9a-z,]+)$/.exec(tok))) ev.push([P(m[1]), { a: 'n', x: P(m[2]), y: P(m[3]), ids: m[4].split(',').map(P) }]);
       else if ((m = /^([0-9a-z]+):r([0-9a-z]+),([01])$/.exec(tok))) ev.push([P(m[1]), { a: 'r', id: P(m[2]), w: +m[3] }]);
-      else if ((m = /^([0-9a-z]+):([doteux])([0-9a-z]+)$/.exec(tok))) ev.push([P(m[1]), { a: m[2], id: P(m[3]) }]);
+      else if ((m = /^([0-9a-z]+):([doteuxz])([0-9a-z]+)$/.exec(tok))) ev.push([P(m[1]), { a: m[2], id: P(m[3]) }]);
       else return null;
     }
     return { seed, end, name: p[2], difficulty: p[4], size: p[5], events: ev };
@@ -1051,7 +1101,7 @@
     let h = 0; const add = v => { h = (Math.imul(h, 31) + Math.round(v * 1000)) | 0; };
     add(g.tick); for (let i = 0; i < 4; i++) { add(g.rs[0][i]); add(g.rs[1][i]); } add(g.kills); add(g.bkills); for (let i = 0; i < 2; i++) { add(g.rl[i][0]); add(g.rl[i][1]); }
     for (const u of g.un) { add(u.x); add(u.y); add(u.hp); add(u.sl); }
-    for (const b of g.bl) if (!b.dead) { add(b.x); add(b.y); add(b.hp); add(b.out); add(b.lv); add(b.todo); }
+    for (const b of g.bl) if (!b.dead) { add(b.x); add(b.y); add(b.hp); add(b.out); add(b.lv); add(b.todo); add(b.auto); }
     return h;
   }
 
