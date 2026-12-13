@@ -558,11 +558,11 @@
       const c = S.rsCost(w, L + 1);
       row.appendChild(btn('<b>' + S.RESEARCH[w].name + ': Lv ' + L + ' &rarr; ' + (L + 1) + '</b><span class="c">' + costHtml(c) + '</span>', S.canAfford(g, c) ? '' : 'poor', () => doAct({ a: 'r', id: b.id, w }, S.RESEARCH[w].name + ' researched')));
     }
+    if (b.k !== 'tc') { const f = b.done ? 0.5 : 1, rf = [0, 0, 0, 0]; for (let i = 0; i < 4; i++) rf[i] = Math.floor(d.cost[i] * f); row.appendChild(btn('<b>Demolish</b><span class="c">back: ' + costHtml(rf, false) + '</span>', 'red', () => { const id = b.id; sel = null; doAct({ a: 'd', id }); }));
+    }
     if (b.done && b.hp < b.mhp) { const c = S.repairCost(b), hot = g.tick - b.ht < 150; row.appendChild(btn('<b>Repair</b><span class="c">' + costHtml(c) + '</span>', S.canAfford(g, c) && !hot ? '' : 'poor', () => doAct({ a: 'e', id: b.id }, 'Repaired'))); }
     if (b.done && d.up && b.lv < S.MAXLV) { const c = S.upCost(b); row.appendChild(btn('<b>Upgrade to Lv ' + (b.lv + 1) + '</b><span class="c">' + costHtml(c) + '</span>', S.canAfford(g, c) ? '' : 'poor', () => doAct({ a: 'u', id: b.id }, 'Upgraded'))); }
     else if (b.done && d.up) row.appendChild(btn('<b>Level 9</b><small>the highest level</small>', 'poor', () => {}));
-    if (b.k !== 'tc') { const f = b.done ? 0.5 : 1, rf = [0, 0, 0, 0]; for (let i = 0; i < 4; i++) rf[i] = Math.floor(d.cost[i] * f); row.appendChild(btn('<b>Demolish</b><span class="c">back: ' + costHtml(rf, false) + '</span>', 'red', () => { const id = b.id; sel = null; doAct({ a: 'd', id }); }));
-    }
     panel.appendChild(row);
   }
   function panelSquads() {
