@@ -432,7 +432,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
         else {
           ok(raiders.every(u => u.wp && u.wp.every(q => tws.every(t => (q[0] + 0.5 - t.cx) ** 2 + (q[1] + 0.5 - t.cy) ** 2 > 121))), 'flank waypoints');
           let md = 99, hits = 0; const hp0 = raiders.map(u => u.hp);
-          for (let t = 0; t < 30 * 40; t++) { S.tick(g); for (const u of raiders) if (u.hp > 0) for (const tw of tws) { const d = Math.sqrt((u.x - tw.cx) ** 2 + (u.y - tw.cy) ** 2); if (d < md) md = d; } }
+          for (let t = 0; t < 30 * 120; t++) { S.tick(g); for (const u of raiders) if (u.hp > 0) for (const tw of tws) { const d = Math.sqrt((u.x - tw.cx) ** 2 + (u.y - tw.cy) ** 2); if (d < md) md = d; } }
           for (let i = 0; i < raiders.length; i++) if (raiders[i].hp < hp0[i]) hits++;
           minD = Math.min(minD, md); if (md <= 7.6) bad++;
         }
@@ -469,6 +469,19 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
     // damage: a level 9 town center hits 80% harder
     const en = S.addUnit(g, 1, 's', tc.cx + 6, tc.cy); en.dx = -1; const h0 = en.hp; tc.cd = 0; for (let i = 0; i < 8; i++) S.tick(g);
     ok(h0 - en.hp > 19 * 1.79, 'level 9 arrows do 80% more damage (' + (h0 - en.hp).toFixed(1) + ')');
+  }
+  // a long game with the round 5 actions (ore miner at placement, auto recruiting, a tower, a town center upgrade, an enemy wave) replays exactly
+  {
+    const g = S.newGame({ seed: 31 });          // no cheats: a replay starts from the normal stock
+    for (let i = 0; i < 30 * 330; i++) {
+      if (i === 5) { const pO = (() => { for (let y = 2; y < g.N - 3; y++) for (let x = 2; x < g.N - 3; x++) if (!S.placeError(g, 0, 'miner', x, y, false, 1)) return [x, y]; })(); if (pO) S.act(g, { a: 'b', k: 'miner', x: pO[0], y: pO[1], m: 1 }); const t = spot(g, 'timber', 0); if (t) S.act(g, { a: 'b', k: 'timber', x: t[0], y: t[1] }); const h = spot(g, 'hunter', 0); if (h) S.act(g, { a: 'b', k: 'hunter', x: h[0], y: h[1] }); }
+      if (i === 30 * 100) { for (const k of ['barracks', 'tower']) { const p = spot(g, k, 0); if (p) S.act(g, { a: 'b', k, x: p[0], y: p[1] }); } S.act(g, { a: 'u', id: g.tcs[0].id }); }
+      if (i === 30 * 160) { const br = my(g, 'barracks')[0]; if (br) S.act(g, { a: 'z', id: br.id }); }
+      S.tick(g);
+    }
+    const code = S.encodeReplay(g, 'Long'), rp = S.decodeReplay(code), r = S.newReplay(rp); const live = r.g; while (S.replayTick(r));
+    ok(g.waveLog.length >= 1 && g.moves.some(m => m[1].a === 'z') && g.moves.some(m => m[1].m === 1), 'the long game had a wave, an auto toggle and an ore miner (' + g.waveLog.length + ' waves, ' + g.moves.length + ' moves)');
+    ok(S.hash(r.g) === S.hash(g) && r.g.tick === g.tick, 'and it replays exactly (hash)');
   }
   // the building labels
   { const html = require('fs').readFileSync(__dirname + '/../index.html', 'utf8'); ok(html.includes("'Soldiers'") && html.includes("'Archers'") && !/Recruit a squad of/.test(html), 'the recruit buttons are called Soldiers and Archers'); }
