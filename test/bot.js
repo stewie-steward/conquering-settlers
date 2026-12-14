@@ -15,7 +15,7 @@
       for (let y = Math.max(2, Math.floor(tc.cy - r)); y < Math.min(g.N - 3, tc.cy + r); y++) for (let x = Math.max(2, Math.floor(tc.cx - r)); x < Math.min(g.N - 3, tc.cx + r); x++) {
         if (S.placeError(g, 0, k, x, y, false, mm)) continue;
         const dx = x + 1 - near[0], dy = y + 1 - near[1]; let d = dx * dx + dy * dy;
-        if (needReach) { const ex = reach(g, x + 1, y + 1); if (ex > -1.5) d += (ex + 1.5) * (ex + 1.5) * 4; }
+        if (needReach) { const ex = reach(g, x + 1, y + 1); if (ex > -1.5) d += (ex + 1.5) * (ex + 1.5) * 4; else if (S.walkReach(g, 0, x, y, S.BT[k].w, S.BT[k].h) > 14) d += 900; }          // a storage must be reachable on foot
         if (d < bd) { bd = d; best = [x, y]; }
       }
       return best;

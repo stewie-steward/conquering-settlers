@@ -501,11 +501,26 @@
     }
     return row;
   }
+  // The panel is rebuilt whenever something in it changes (a stock, a price turning affordable, hit points). A rebuild used to throw the scroll position of the button rows away (only the Build row kept it), so the actions list jumped back to the start while you were scrolling it.
+  // Now every row keeps its scroll position while the same panel stays open (same building, same squad, same Build bar), and a changed panel is not rebuilt while a finger is on it or it is still scrolling.
+  let panelPid = '', panelTouch = 0, panelScrollAt = 0;
+  panel.addEventListener('touchstart', () => { panelTouch++; }, { passive: true });
+  const panelUp = () => { panelTouch = 0; panelScrollAt = Date.now(); };
+  panel.addEventListener('touchend', panelUp, { passive: true }); panel.addEventListener('touchcancel', panelUp, { passive: true });
+  panel.addEventListener('scroll', () => { panelScrollAt = Date.now(); }, true);
+  const panelBusy = () => panelTouch > 0 || Date.now() - panelScrollAt < 350;
+  const panelId = () => mode ? 'P' + mode.k : sel ? sel.t + (sel.id || sel.n || '') : 'B';
   function renderPanel(force) {
     if (!g) return;
-    const sig = structSig(); if (!force && sig === panelSig) return; panelSig = sig;
-    const sc = panel.querySelector('.scroll'), scl = sc ? sc.scrollLeft : 0;
-    panel.innerHTML = '';
+    const sig = structSig(); if (!force && sig === panelSig) return;
+    if (!force && panelBusy()) return;                 // try again on the next frame, after the scroll has stopped
+    panelSig = sig;
+    const pid = panelId(), keep = pid === panelPid ? Array.from(panel.querySelectorAll('.scroll'), r => r.scrollLeft) : [];
+    panelPid = pid; panel.innerHTML = '';
+    buildPanel();
+    if (keep.length) panel.querySelectorAll('.scroll').forEach((r, i) => { if (keep[i]) r.scrollLeft = keep[i]; });
+  }
+  function buildPanel() {
     if (mode) return panelPlace();
     if (sel && sel.t === 'b') { const b = g.ent.get(sel.id); if (b && !b.dead) return panelBuilding(b); sel = null; }
     if (sel && sel.t === 'u' && !selIds().length) sel = null;
@@ -513,7 +528,7 @@
     const h = document.createElement('div'); h.className = 'ttl'; h.innerHTML = '<span>Build</span><small>Army ' + g.milN[0] + ' soldiers &middot; tap a building to select it</small>'; panel.appendChild(h);
     const row = document.createElement('div'); row.className = 'scroll';
     S.BORDER.forEach((k, i) => { const d = BT[k]; const b = btn('<b>' + d.name + '</b><span class="c">' + costHtml(d.cost) + '</span>', S.canAfford(g, d.cost) ? '' : 'poor', () => beginPlace(k)); row.appendChild(b); });
-    panel.appendChild(row); row.scrollLeft = scl;
+    panel.appendChild(row);
     const gh = document.createElement('div'); gh.className = 'ttl'; gh.innerHTML = '<span>Squads</span><small>tap a squad, or a group or All, then the map</small>'; panel.appendChild(gh);
     panel.appendChild(slotRow());
   }
@@ -522,7 +537,7 @@
     const h = document.createElement('div'); h.className = 'ttl'; h.innerHTML = '<span>' + d.name + '</span><small>' + costHtml(d.cost) + '</small>'; panel.appendChild(h);
     const t = document.createElement('div'); t.className = 'hint';
     let reach = '';
-    if (ok && d.job && d.job !== 'plant') { reach = storageReach(mode.x + d.w / 2, mode.y + d.h / 2) ? '' : ' No storage house or town center in reach: its goods would not be collected.'; }
+    if (ok && d.job && d.job !== 'plant') reach = reachNote(mode.x, mode.y, d.w, d.h);
     t.innerHTML = d.info + (mode.err ? ' <b style="color:#f87171">' + errText(mode.err, mode.k) + '.</b>' : (poor ? ' <b style="color:#f87171">Not enough resources.</b>' : ' <b style="color:#86efac">Tap the building again or press Build.</b>')) + '<span style="color:#fbbf24">' + reach + '</span>'; panel.appendChild(t);
     const row = document.createElement('div'); row.className = 'scroll';
     row.appendChild(btn('<b>Cancel</b><small>or Esc</small>', 'red', () => { mode = null; renderPanel(true); }));
@@ -530,27 +545,34 @@
     row.appendChild(btn('<b>Build</b><span class="c">' + costHtml(d.cost) + '</span>', ok && !poor ? 'go' : 'poor', () => confirmPlace()));
     panel.appendChild(row);
   }
+  // can a carrier collect from a producer here? Measured as the way on foot (a hill or a lake can make a near storage far away), not the straight line
   function storageReach(cx, cy) {
-    for (const b of g.bl) { if (b.dead || b.o !== 0 || !BT[b.k].store) continue; const dx = b.cx - cx, dy = b.cy - cy, R = BT[b.k].R; if (dx * dx + dy * dy <= R * R) return true; }
+    for (const b of g.bl) { if (b.dead || b.o !== 0 || !BT[b.k].store || !b.done) continue; const dx = b.cx - cx, dy = b.cy - cy, R = BT[b.k].R; if (dx * dx + dy * dy <= R * R) return true; }
     return false;
+  }
+  function reachNote(x, y, w, h) {
+    const way = S.walkReach(g, 0, x, y, w, h);
+    if (way !== Infinity) return way > 12 ? ' Carriers walk ' + way + ' tiles to it: a long way.' : '';
+    return storageReach(x + w / 2, y + h / 2) ? ' A storage house is near, but the way on foot is too long (a hill or water is in between): its goods would not be collected.' : ' No finished storage house or town center in reach: its goods would not be collected.';
   }
   const lvEffect = b => { const L = b.lv - 1; if (!L) return ''; const d = BT[b.k]; if (b.k === 'tc') return '+' + 10 * L + '% damage, carriers ' + 10 * L + '% faster, ' + (2 + (L >> 1)) + ' carriers'; return d.train ? 'recruits ' + 12 * L + '% faster' : d.shoot ? '+' + 10 * L + '% damage' : d.store ? 'carriers ' + 10 * L + '% faster' : 'works ' + 12 * L + '% faster'; };
   function panelBuilding(b) {
     const d = BT[b.k];
     const h = document.createElement('div'); h.className = 'ttl'; h.innerHTML = '<span>' + d.name + (b.done ? (d.research ? '' : ' &middot; Lv ' + b.lv) : ' (building ' + Math.round((1 - b.ct / b.tot) * 100) + '%)') + '</span><small>HP ' + Math.ceil(b.hp) + '/' + b.mhp + (b.done && d.research ? ' &middot; swordsmen Lv ' + g.rl[0][0] + ', archers Lv ' + g.rl[0][1] : '') + (b.done && b.lv > 1 ? ' &middot; ' + lvEffect(b) : '') + '</small>'; panel.appendChild(h);
     const t = document.createElement('div'); t.className = 'hint'; let st = d.info;
-    if (b.done && d.prod != null) { st += ' Stock ' + b.out + '/' + d.cap + ' ' + S.RNAME[b.ot].toLowerCase() + '.'; if (!storageReach(b.cx, b.cy)) st += ' <b style="color:#fbbf24">No storage in reach!</b>'; else if (b.out >= d.cap) st += ' <b style="color:#fbbf24">Full: waiting for a carrier.</b>'; }
+    if (b.done && d.prod != null) { st += ' Stock ' + b.out + '/' + d.cap + ' ' + S.RNAME[b.ot].toLowerCase() + '.'; if (S.walkReach(g, 0, b.x, b.y, b.w, b.h) === Infinity) st += storageReach(b.cx, b.cy) ? ' <b style="color:#fbbf24">The way to the storage is too long (a hill or water in between): carriers do not come!</b>' : ' <b style="color:#fbbf24">No storage in reach!</b>'; else if (b.out >= d.cap) st += ' <b style="color:#fbbf24">Full: waiting for a carrier.</b>'; }
     if (b.done && d.job === 'hunt' && !S.resNear(g, b)) st += ' <b style="color:#fbbf24">No wood in reach: nothing to hunt.</b>';
-    if (b.done && d.train) st += b.todo > 0 ? ' Recruiting a squad: ' + Math.round((1 - b.q / b.qt) * 100) + '% (' + Math.ceil(b.q / S.TPS) + ' s to go).' : ' Rally point ' + (b.rx >= 0 ? 'set' : 'below the building') + '. New squads are in no group.' + (b.auto ? ' <b style="color:#86efac">Auto recruiting is on.</b>' : '');
+    if (d.train) st += (b.done && b.todo > 0 ? ' Recruiting a squad: ' + Math.round((1 - b.q / b.qt) * 100) + '% (' + Math.ceil(b.q / S.TPS) + ' s to go).' : ' Rally point ' + (b.rx >= 0 ? 'set' : 'below the building') + '. New squads are in no group.') + (b.done && b.auto ? ' <b style="color:#86efac">Auto recruiting is on.</b>' : '');
     if (rallyFor === b.id) st = '<b style="color:#86efac">Tap the map to set the rally point.</b>';
     t.innerHTML = st; panel.appendChild(t);
     const row = document.createElement('div'); row.className = 'scroll';
     row.appendChild(btn('<b>Deselect</b>', '', () => { sel = null; rallyFor = null; renderPanel(true); }));
-    if (b.done && d.train) {
+    if (d.train) {
       const uk = d.train, c = scale(UT[uk].cost, S.GSIZE);
-      if (b.todo > 0) row.appendChild(btn('<b>Cancel recruiting</b><span class="c">back: ' + costHtml(scale(UT[b.kq].cost, S.GSIZE), false) + '</span>', 'red', () => doAct({ a: 'x', id: b.id })));
+      if (!b.done) {}          // nothing to recruit yet, but the rally point can be set while it is being built
+      else if (b.todo > 0) row.appendChild(btn('<b>Cancel recruiting</b><span class="c">back: ' + costHtml(scale(UT[b.kq].cost, S.GSIZE), false) + '</span>', 'red', () => doAct({ a: 'x', id: b.id })));
       else row.appendChild(btn('<b>' + (uk === 's' ? 'Soldiers' : 'Archers') + '</b><span class="c">' + costHtml(c) + '</span>', S.canAfford(g, c) ? 'go' : 'poor', () => doAct({ a: 't', id: b.id })));
-      row.appendChild(btn('<b>Auto: ' + (b.auto ? 'on' : 'off') + '</b><small>' + (b.auto ? 'recruits again and again' : 'tap to turn on') + '</small>', b.auto ? 'act' : '', () => doAct({ a: 'z', id: b.id })));
+      if (b.done) row.appendChild(btn('<b>Auto: ' + (b.auto ? 'on' : 'off') + '</b><small>' + (b.auto ? 'recruits again and again' : 'tap to turn on') + '</small>', b.auto ? 'act' : '', () => doAct({ a: 'z', id: b.id })));
       row.appendChild(btn('<b>' + (rallyFor === b.id ? 'Cancel rally' : 'Rally point') + '</b><small>where new soldiers go</small>', rallyFor === b.id ? 'act' : '', () => { rallyFor = rallyFor === b.id ? null : b.id; renderPanel(true); }));
     }
     if (b.k === 'miner') row.appendChild(btn('<b>Mining: ' + (b.mode ? 'ore' : 'stone') + '</b><small>tap to switch</small>', '', () => doAct({ a: 'o', id: b.id })));
@@ -630,17 +652,35 @@
     }
   }
   const BCOL = { tc: ['#9b7b4a', '#6d4e2a'], timber: ['#a7773f', '#6b4423'], forester: ['#5f9a4a', '#3d6f31'], hunter: ['#b0855a', '#6e4a2d'], miner: ['#8d8f97', '#5a5d66'], store: ['#c9a463', '#8b6a32'], barracks: ['#a9503f', '#6e2f25'], archery: ['#4f7f58', '#2f5a39'], armory: ['#7d6a93', '#4d4063'], tower: ['#9ba0a8', '#6b7079'] };
+  // a tall tower, one tile wide and two tall: a stone shaft with courses, a wider battlement on top with merlons, arrow slits, a door and the team's pennant
+  function drawTower(px, py, w, h, c, team) {
+    const T1 = w;                                              // one tile
+    ctx.fillStyle = c[0]; ctx.fillRect(px + T1 * 0.1, py + T1 * 0.4, w - T1 * 0.2, h - T1 * 0.4 - 1);          // shaft
+    ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(px + w * 0.62, py + T1 * 0.4, w * 0.28, h - T1 * 0.4 - 1);  // shaded side
+    ctx.strokeStyle = 'rgba(0,0,0,.22)'; ctx.lineWidth = 1;
+    for (let y = py + T1 * 0.75; y < py + h - 2; y += T1 * 0.36) { ctx.beginPath(); ctx.moveTo(px + T1 * 0.1, y); ctx.lineTo(px + w - T1 * 0.1, y); ctx.stroke(); }
+    ctx.fillStyle = c[1]; ctx.fillRect(px + 1, py + T1 * 0.22, w - 2, T1 * 0.3);                                  // the wider battlement
+    ctx.fillStyle = c[0]; for (let i = 0; i < 3; i++) ctx.fillRect(px + 1 + i * (w - 2) / 3 + (w - 2) / 12, py, (w - 2) / 6 + (w - 2) / 12, T1 * 0.24);   // merlons
+    ctx.fillStyle = c[1]; for (let i = 0; i < 3; i++) ctx.fillRect(px + 1 + i * (w - 2) / 3 + (w - 2) / 12, py, (w - 2) / 6 + (w - 2) / 12, T1 * 0.06);
+    ctx.fillStyle = 'rgba(15,20,28,.8)'; ctx.fillRect(px + w / 2 - T1 * 0.05, py + T1 * 0.68, T1 * 0.1, T1 * 0.26); ctx.fillRect(px + w / 2 - T1 * 0.05, py + T1 * 1.2, T1 * 0.1, T1 * 0.26);     // arrow slits
+    ctx.beginPath(); ctx.moveTo(px + w * 0.32, py + h - 2); ctx.lineTo(px + w * 0.32, py + h - T1 * 0.32); ctx.arc(px + w / 2, py + h - T1 * 0.32, w * 0.18, Math.PI, 0); ctx.lineTo(px + w * 0.68, py + h - 2); ctx.closePath(); ctx.fill();        // door
+    ctx.strokeStyle = '#2b2118'; ctx.lineWidth = Math.max(1, T1 * 0.05); ctx.beginPath(); ctx.moveTo(px + w / 2, py + T1 * 0.04); ctx.lineTo(px + w / 2, py - T1 * 0.42); ctx.stroke();
+    ctx.fillStyle = team; ctx.beginPath(); ctx.moveTo(px + w / 2, py - T1 * 0.42); ctx.lineTo(px + w / 2 + T1 * 0.34, py - T1 * 0.3); ctx.lineTo(px + w / 2, py - T1 * 0.16); ctx.closePath(); ctx.fill();   // pennant
+    ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 1; ctx.strokeRect(px + T1 * 0.1 + 0.5, py + T1 * 0.4 + 0.5, w - T1 * 0.2 - 1, h - T1 * 0.4 - 2);
+  }
   function drawBuilding(b, ghost, valid) {
     const px = sx(b.x), py = sy(b.y), w = b.w * T, h = b.h * T, c = BCOL[b.k], team = b.o === 0 ? BLUE : RED;
     ctx.save(); if (ghost) ctx.globalAlpha = 0.7; else if (!b.done) ctx.globalAlpha = 0.5;
     ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fillRect(px + 3, py + 4, w, h);
+    if (b.k === 'tower') drawTower(px, py, w, h, c, team);
+    else {
     ctx.fillStyle = c[0]; ctx.fillRect(px + 1, py + 1, w - 2, h - 2);
-    if (b.k === 'tower') { ctx.fillStyle = c[1]; ctx.fillRect(px + 1, py + 1, w - 2, h * 0.22); for (let i = 0; i < 4; i++) ctx.fillRect(px + 1 + i * (w - 2) / 4 + 1, py - T * 0.1, (w - 2) / 4 - 2, T * 0.18); }
-    else { ctx.fillStyle = c[1]; ctx.beginPath(); ctx.moveTo(px - 1, py + h * 0.42); ctx.lineTo(px + w / 2, py + 1); ctx.lineTo(px + w + 1, py + h * 0.42); ctx.closePath(); ctx.fill(); }
+    { ctx.fillStyle = c[1]; ctx.beginPath(); ctx.moveTo(px - 1, py + h * 0.42); ctx.lineTo(px + w / 2, py + 1); ctx.lineTo(px + w + 1, py + h * 0.42); ctx.closePath(); ctx.fill(); }
     ctx.fillStyle = team; ctx.fillRect(px + w - T * 0.34, py + 1, T * 0.12, T * 0.55); ctx.fillRect(px + w - T * 0.34, py + 1, T * 0.3, T * 0.2);
     ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.font = 'bold ' + Math.max(9, Math.round(T * (b.w >= 3 ? 0.5 : 0.4))) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(BT[b.k].code, px + w / 2, py + h * 0.68);
     ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 1; ctx.strokeRect(px + 0.5, py + 0.5, w - 1, h - 1);
+    }
     ctx.restore();
     if (ghost) { ctx.fillStyle = valid ? 'rgba(80,220,120,.35)' : 'rgba(240,70,70,.45)'; ctx.fillRect(px, py, w, h); ctx.strokeStyle = valid ? '#4ade80' : '#f87171'; ctx.lineWidth = 2; ctx.strokeRect(px, py, w, h); return; }
     if (!b.done) { ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(px, py + h + 2, w, 5); ctx.fillStyle = '#facc15'; ctx.fillRect(px, py + h + 2, w * (1 - b.ct / b.tot), 5); }
@@ -722,7 +762,7 @@
     for (const f of g.fx) { ctx.strokeStyle = f.o === 0 ? '#bfdbfe' : '#fecaca'; ctx.lineWidth = 1.5; ctx.globalAlpha = f.t / 7; ctx.beginPath(); ctx.moveTo(sx(f.x1), sy(f.y1)); ctx.lineTo(sx(f.x2), sy(f.y2)); ctx.stroke(); ctx.globalAlpha = 1; }
     const sd = sel && sel.t === 's' ? g.sdest[sel.n] : null;
     if (sd) { const px = sx(sd[0] + 0.5), py = sy(sd[1] + 0.5); ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px, py + T * 0.4); ctx.lineTo(px, py - T * 0.5); ctx.stroke(); ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.moveTo(px, py - T * 0.5); ctx.lineTo(px + T * 0.4, py - T * 0.35); ctx.lineTo(px, py - T * 0.2); ctx.fill(); }
-    if (selB && BT[selB.k].train && selB.done) { const r = S.rallyOf(g, selB), px = sx(r[0] + 0.5), py = sy(r[1] + 0.5); ctx.strokeStyle = 'rgba(134,239,172,.9)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(sx(selB.cx), sy(selB.cy)); ctx.lineTo(px, py); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = '#4ade80'; ctx.beginPath(); ctx.moveTo(px, py - T * 0.55); ctx.lineTo(px + T * 0.4, py - T * 0.4); ctx.lineTo(px, py - T * 0.25); ctx.fill(); ctx.fillRect(px - 1, py - T * 0.55, 2, T * 0.6); }
+    if (selB && BT[selB.k].train) { const r = S.rallyOf(g, selB), px = sx(r[0] + 0.5), py = sy(r[1] + 0.5); ctx.strokeStyle = 'rgba(134,239,172,.9)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(sx(selB.cx), sy(selB.cy)); ctx.lineTo(px, py); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = '#4ade80'; ctx.beginPath(); ctx.moveTo(px, py - T * 0.55); ctx.lineTo(px + T * 0.4, py - T * 0.4); ctx.lineTo(px, py - T * 0.25); ctx.fill(); ctx.fillRect(px - 1, py - T * 0.55, 2, T * 0.6); }
     if (mark && mark.t > 0) { const px = sx(mark.x), py = sy(mark.y), k = 1 - mark.t / 1.2; ctx.strokeStyle = 'rgba(251,191,36,' + (1 - k) + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, T * (0.3 + k * 0.7), 0, 6.3); ctx.stroke(); }
     if (mode && mode.x != null) drawBuilding({ k: mode.k, o: 0, x: mode.x, y: mode.y, w: BT[mode.k].w, h: BT[mode.k].h, cx: 0, cy: 0, done: true, hp: 1, mhp: 1, out: 0, ot: 0, tot: 1, ct: 0, lv: 1, todo: 0, mode: mode.m }, true, !mode.err);
     if (g.tick < 40 && !rep) { /* intro: nothing */ }

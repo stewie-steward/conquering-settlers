@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const TPS = 30, DT = 1 / TPS;
-  const VERSION = 'rules 6';
+  const VERSION = 'rules 7';
   const SIZES = { small: 72, normal: 96, large: 128 };
   const DIFFICULTY = { easy: 0.75, normal: 1, hard: 1.3 };
   const TM = 0, FD = 1, ST = 2, OR = 3;                 // resource indices: timber, food, stone, ore
@@ -14,6 +14,7 @@
   const GRASS = 0, WATER = 1, ROCK = 2, ORE = 3, TREE = 4, SAP = 5;
   const TREE_WOOD = 8, ROCK_STONE = 60, ORE_AMT = 40, SAP_TICKS = 1500, WOOD_MIN = 6, MAXLV = 9;
   const TC_HP = 2500, ROCK_SHORE = 0.42;
+  const TOWER_W = 1, TOWER_H = 2;         // a tall tower: one tile wide, two tall (it was 2 x 2); everything else about it is unchanged
 
   // ---- buildings ----
   // cost = [timber, food, stone, ore]; ct = construction ticks; job: what the crew worker does; rad = work radius; R = carrier radius of a storage
@@ -36,7 +37,7 @@
                 info: 'Recruits one squad of 5 archers at a time (8 timber and 8 food per archer, 42 s for the squad).' },
     armory:   { name: 'Armory', code: 'Ar', w: 3, h: 3, hp: 500, cost: [50, 0, 30, 15], ct: 450, research: 1,
                 info: 'Research for your swordsmen and archers, up to level 9 each: +10% damage and 6% less damage taken per level. Stays with you once researched.' },
-    tower:    { name: 'Tower', code: 'Tw', w: 2, h: 2, hp: 450, cost: [20, 0, 40, 0], up: [15, 0, 25, 0], ct: 360, shoot: [7.5, 24, 36],     // 24 damage: alone it beats one swordsman squad and keeps about 10% of its HP (knight squads, which only come in strong waves, still win)
+    tower:    { name: 'Tower', code: 'Tw', w: TOWER_W, h: TOWER_H, hp: 450, cost: [20, 0, 40, 0], up: [15, 0, 25, 0], ct: 360, shoot: [7.5, 24, 36],     // 24 damage: alone it beats one swordsman squad and keeps about 10% of its HP (knight squads, which only come in strong waves, still win)
                 info: 'Shoots enemies within 7.5 tiles (24 damage). Can be built over trees (they are cleared).' },
   };
   const crewN = b => BT[b.k].crew + (b.k === 'tc' ? (b.lv - 1) >> 1 : 0);          // the town center gets one more carrier every 2 upgrade levels
@@ -82,7 +83,9 @@
   // blk: tiles ordinary units cannot enter (water, rock, ore, buildings). Trees can be walked through. blkM: the same for miners, who also walk through mountains.
   function setBlk(g, i) {
     const t = g.ter[i], o = g.occ[i];
-    g.blk[i] = (t === WATER || t === ROCK || t === ORE || o) ? 1 : 0;
+    const v = (t === WATER || t === ROCK || t === ORE || o) ? 1 : 0;
+    if (g.blk[i] !== v) g.bv++;                 // walkability changed: cached carrier distances are stale
+    g.blk[i] = v;
     g.blkM[i] = (t === WATER || o) ? 1 : 0;
   }
   // a wood is a group of at least WOOD_MIN trees that touch each other; g.wood[i] = size of the wood the tree on tile i belongs to (0 elsewhere)
@@ -243,7 +246,7 @@
     for (const b of g.bl) {
       if (b.dead) continue;
       const dd = rectDist(b, cx, cy);
-      if (b.o === o) { if (dd <= 17) near = true; } else if (dd < 14) return 'enemy';
+      if (b.o === o) { if (dd <= (ai && k === 'tower' ? 26 : 17)) near = true; } else if (dd < 14) return 'enemy';
     }
     if (!near) return 'far';
     if (k === 'timber' && countNear(g, cx, cy, d.rad, isTree) < 2) return 'nores';
@@ -259,7 +262,7 @@
       out: 0, ot: d.prod == null ? 0 : d.prod, rsv: 0, crew: [], rt: 0, mode: 0, q: 0, qt: 0, todo: 0, kq: 0, rx: -1, ry: -1, lv: 1, ht: -9999, cd: 0, dead: false, sp: 0, nr: 0, auto: 0 };
     let cleared = false;
     for (let yy = y; yy < y + d.h; yy++) for (let xx = x; xx < x + d.w; xx++) {
-      const i = yy * N + xx; g.occ[i] = b.id; g.blk[i] = 1; g.blkM[i] = 1;
+      const i = yy * N + xx; g.occ[i] = b.id; g.blk[i] = 1; g.blkM[i] = 1; g.bv++;
       if (g.ter[i] === TREE || g.ter[i] === SAP) {         // a tower may stand on trees: they are cleared
         if (g.ter[i] === SAP) for (let q = g.sap.length - 1; q >= 0; q--) if (g.sap[q].i === i) { const f = g.ent.get(g.sap[q].b); if (f) f.sp--; g.sap.splice(q, 1); }
         g.ter[i] = GRASS; g.amt[i] = 0; cleared = true;
@@ -276,7 +279,7 @@
   }
   function addUnit(g, o, k, x, y) {
     const d = UT[k];
-    const hp = d.hp * (d.fig || 1), u = { id: g.nid++, o, k, x, y, hp, mhp: hp, b: 0, st: 0, tm: 0, c: 0, ct: 0, path: null, pi: 0, pg: -1, tg: 0, dx: -1, dy: -1, cd: 0, grp: 0, raid: 0, df: 0, hx: -1, hy: -1, pw: 0, rp: 0, sl: 0, mi: 0, sm: 1, pc: 0, wp: null, wi: 0 };
+    const hp = d.hp * (d.fig || 1), u = { id: g.nid++, o, k, x, y, hp, mhp: hp, b: 0, st: 0, tm: 0, c: 0, ct: 0, path: null, pi: 0, pg: -1, tg: 0, dx: -1, dy: -1, cd: 0, grp: 0, raid: 0, df: 0, hx: -1, hy: -1, pw: 0, rp: 0, sl: 0, mi: 0, sm: 1, pc: 0, wp: null, wi: 0, to: 0 };
     g.un.push(u); g.ent.set(u.id, u);
     return u;
   }
@@ -376,9 +379,10 @@
   }
   // 1 = path set, 0 = no way, -1 = out of path budget this tick (try again next tick)
   function pathTo(g, u, gx, gy, adj, gx1, gy1) {
+    const N = g.N, cl = v => Math.max(0, Math.min(N - 1, v)); gx = cl(gx); gy = cl(gy); if (gx1 !== undefined) { gx1 = cl(gx1); gy1 = cl(gy1); }
+    if (!adj && Math.floor(u.x) === gx && Math.floor(u.y) === gy) { u.path = []; u.pi = 0; u.pg = gy * N + gx; u.rp = 0; return 1; }       // already in the goal tile
     if (g.pbud[u.o] <= 0) return -1;
     g.pbud[u.o]--;
-    const N = g.N, cl = v => Math.max(0, Math.min(N - 1, v)); gx = cl(gx); gy = cl(gy); if (gx1 !== undefined) { gx1 = cl(gx1); gy1 = cl(gy1); }
     const p = astar(g, cl(Math.floor(u.x)), cl(Math.floor(u.y)), gx, gy, adj, gx1, gy1, u.mi ? g.blkM : g.blk);
     if (!p) { u.path = null; u.pg = -1; return 0; }
     u.path = p; u.pi = 0; u.pg = gy * N + gx; u.rp = 0;
@@ -393,6 +397,8 @@
       const ti = p[u.pi];
       if (bm[ti]) { u.path = null; u.rp = 1; return false; }
       const tx = (ti % N) + 0.5, ty = ((ti / N) | 0) + 0.5, dx = tx - u.x, dy = ty - u.y, d2 = dx * dx + dy * dy;
+      // a node is reached as soon as the unit stands inside its tile (not only at the exact centre): several units pushing each other apart can never all hit the same point, they used to jam there
+      if (dx > -0.5 && dx < 0.5 && dy > -0.5 && dy < 0.5) { u.pi++; continue; }
       if (d2 <= step * step) { u.x = tx; u.y = ty; step -= Math.sqrt(d2); u.pi++; }
       else { const d = Math.sqrt(d2); u.x += dx / d * step; u.y += dy / d * step; step = 0; }
     }
@@ -408,7 +414,7 @@
     const N = SIZES[size], n2 = N * N;
     const g = { seed, difficulty, size, N, dm: DIFFICULTY[difficulty], rng: mulberry32(seed), tick: 0, over: false, won: false,
       ter: new Uint8Array(n2), amt: new Int16Array(n2), occ: new Int32Array(n2), blk: new Uint8Array(n2), blkM: new Uint8Array(n2), noreach: new Int32Array(n2),
-      bl: [], un: [], slots: [[], [], [], [], []], sdest: [null, null, null, null, null, null], rl: [[0, 0], [0, 0]], ent: new Map(), nid: 1, rs: [START_RES.slice(), START_RES.slice()], sap: [], ev: [], fx: [], moves: [], pbud: [0, 0], dirty: 1,
+      bl: [], un: [], slots: [[], [], [], [], []], sdest: [null, null, null, null, null, null], rl: [[0, 0], [0, 0]], bv: 0, ent: new Map(), nid: 1, rs: [START_RES.slice(), START_RES.slice()], sap: [], ev: [], fx: [], moves: [], pbud: [0, 0], dirty: 1,
       kills: 0, bkills: 0, lost: 0, built: 0, waveLog: [], milN: [0, 0], base: null, ai: null, trainingN: 0, wkey: -1 };
     Object.defineProperty(g, 'res', { get() { return g.rs[0]; }, set(v) { for (let i = 0; i < 4; i++) g.rs[0][i] = v[i]; } });     // the player's stock
     genMap(g); pfInit(g);
@@ -646,7 +652,7 @@
       if (ddx * ddx + ddy * ddy < 0.35) { u.dx = -1; u.path = null; if (nextWp(g, u)) return; if (u.raid) raidNext(g, u); return; }
       if (u.pw > g.tick) return;
       if (!u.path || u.rp) { const r = pathTo(g, u, Math.floor(u.dx), Math.floor(u.dy), false); if (r === 0) { u.dx = -1; u.path = null; } if (r !== 1) return; }
-      if (follow(g, u)) { u.path = null; if (Math.abs(u.dx - u.x) + Math.abs(u.dy - u.y) > 1.2) u.dx = -1; }
+      if (follow(g, u)) { u.path = null; u.dx = -1; u.rp = 0; }          // the end of the path is the destination tile: arrived (it used to stay "on the way" and search again every tick when others had pushed it off the centre)
       return;
     }
     if (nextWp(g, u)) return;
@@ -760,25 +766,67 @@
       }
     }
   }
+  // ---- how far a carrier has to WALK (not the straight line): a hill or a lake between a storage and a producer can make the way 10 times longer ----
+  // walkMap: steps from the storage to every tile, by breadth-first search over the walkable tiles, up to carryCap(storage). Cached until the walkability of the map changes (g.bv).
+  const carryCap = k => Math.round(BT[k].R * 1.8);           // the longest way (in tiles) a carrier takes to a producer: 18 for a storage house, 22 for the town center
+  function walkMap(g, s) {
+    if (s.wm && s.wv === g.bv) return s.wm;
+    const N = g.N, n2 = N * N, cap = carryCap(s.k), m = s.wm || (s.wm = new Uint8Array(n2)), q = g.wq || (g.wq = new Int32Array(n2));
+    m.fill(255); let h = 0, t = 0;
+    for (let y = s.y - 1; y <= s.y + s.h; y++) for (let x = s.x - 1; x <= s.x + s.w; x++) { if (x < 0 || y < 0 || x >= N || y >= N) continue; const i = y * N + x; if (g.blk[i]) continue; m[i] = 0; q[t++] = i; }
+    while (h < t) {
+      const n = q[h++], d = m[n]; if (d >= cap) continue;
+      const x = n % N, y = (n / N) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue; const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+        const ni = ny * N + nx; if (m[ni] !== 255 || g.blk[ni]) continue;
+        if (dx && dy && (g.blk[y * N + nx] || g.blk[ny * N + x])) continue;
+        m[ni] = d + 1; q[t++] = ni;
+      }
+    }
+    s.wv = g.bv; return m;
+  }
+  // steps from the storage map m to the nearest tile touching the rectangle (x, y, w, h); Infinity if a carrier cannot get there within the cap
+  function wayTo(g, m, x, y, w, h) {
+    const N = g.N; let best = 255;
+    for (let yy = Math.max(0, y - 1); yy <= Math.min(N - 1, y + h); yy++) for (let xx = Math.max(0, x - 1); xx <= Math.min(N - 1, x + w); xx++) {
+      if (xx >= x && xx < x + w && yy >= y && yy < y + h) continue;
+      const v = m[yy * N + xx]; if (v < best) best = v;
+    }
+    return best === 255 ? Infinity : best;
+  }
+  // the shortest walk from any finished storage of o to a building (or a place for one) at (x, y, w, h): Infinity when none can collect from it
+  function walkReach(g, o, x, y, w, h) {
+    let best = Infinity;
+    for (const b of g.bl) {
+      if (b.dead || b.o !== o || !b.done || !BT[b.k].store) continue;
+      const dx = b.cx - (x + w / 2), dy = b.cy - (y + h / 2), R = BT[b.k].R; if (dx * dx + dy * dy > R * R) continue;          // the carriers look only at producers within R of the storage, and only walk there if the way is short enough
+      const v = wayTo(g, walkMap(g, b), x, y, w, h); if (v < best) best = v;
+    }
+    return best;
+  }
   function carrierTick(g, u) {
     const s = g.ent.get(u.b); if (!s || s.dead) { u.hp = 0; return; }
     const R = BT[s.k].R, N = g.N; u.sm = 1 + 0.1 * (s.lv - 1);
     switch (u.st) {
       case 0: {
         if ((g.tick + u.id) % 15 !== 0) return;
-        let best = null, bs = -1;
+        // among the producers that are within walking reach, the one with the most goods per step of the way
+        const m = walkMap(g, s); let best = null, bs = -1;
         for (const p of g.bl) {
           if (p.dead || p.o !== s.o || !p.done || p.out < 1 || p.rsv || p.nr > g.tick) continue;
           const dx = p.cx - s.cx, dy = p.cy - s.cy, d2 = dx * dx + dy * dy; if (d2 > R * R) continue;
-          const sc = p.out * 1000 - d2; if (sc > bs) { bs = sc; best = p; }
+          const way = wayTo(g, m, p.x, p.y, p.w, p.h); if (way === Infinity) continue;
+          const sc = p.out / (way + 4); if (sc > bs || (sc === bs && best && p.id < best.id)) { bs = sc; best = p; }
         }
         if (!best) return;
         const r = pathToB(g, u, best); if (r === 0) best.nr = g.tick + 450; if (r !== 1) return;
-        best.rsv = u.id; u.tg = best.id; u.st = 1; return;
+        best.rsv = u.id; u.tg = best.id; u.st = 1; u.to = g.tick + Math.round((u.path.length / (UT.c.sp * u.sm) * 1.6 + 6) * TPS); return;
       }
       case 1: {
         const p = g.ent.get(u.tg);
         if (!p || p.dead) { u.st = 3; u.path = null; u.tg = 0; return; }
+        if (g.tick > u.to) { p.rsv = 0; p.nr = g.tick + 450; u.tg = 0; u.st = 3; u.path = null; return; }        // far longer than the path was measured: give up, go home, never block the producer
         if (u.rp) { const r = pathToB(g, u, p); if (r !== 1) { if (r === 0) { p.rsv = 0; p.nr = g.tick + 450; u.st = 3; u.path = null; } return; } }
         if (follow(g, u)) { const t = Math.min(p.out, 8); p.out -= t; u.c = t; u.ct = p.ot; p.rsv = 0; u.tg = 0; u.st = 3; u.path = null; }
         return;
@@ -802,9 +850,19 @@
     if (g.fx.length < 80) g.fx.push({ x1: b.cx, y1: b.cy, x2: best.x, y2: best.y, t: 7, o: b.o });
   }
   function rallyOf(g, b) { return b.rx >= 0 ? [b.rx, b.ry] : [Math.floor(b.x + b.w / 2), Math.floor(b.y + b.h + 2)]; }
+  // tiles that squads of owner o already hold: their destination, their home spot, or the tile they stand on. New squads at a rally point take a tile of their own (several squads with the same spot used to push each other around for ever)
+  function claimedTiles(g, o, self) {
+    const N = g.N, used = {};
+    for (const v of g.un) {
+      if (v === self || v.o !== o || v.hp <= 0 || UT[v.k].civ) continue;
+      const x = v.dx >= 0 ? v.dx : v.hx >= 0 ? v.hx : v.x, y = v.dx >= 0 ? v.dy : v.hx >= 0 ? v.hy : v.y;
+      used[Math.floor(y) * N + Math.floor(x)] = true;
+    }
+    return used;
+  }
   function spawnSoldier(g, b, k) {
     const p = spawnPoint(g, b), u = addUnit(g, b.o, k, p[0], p[1]);
-    const r = rallyOf(g, b), f = nearestFree(g, r[0] + (u.id % 3) - 1, r[1] + (((u.id / 3) | 0) % 2), 4);
+    const r = rallyOf(g, b), f = nearestFree(g, r[0], r[1], 9, claimedTiles(g, b.o, u));
     if (f) { u.dx = f[0] + 0.5; u.dy = f[1] + 0.5; u.hx = u.dx; u.hy = u.dy; }
     return u;
   }
@@ -813,7 +871,7 @@
     if (--b.q > 0) return;
     const k = b.kq || BT[b.k].train;
     const u = spawnSoldier(g, b, k);
-    if (b.o === 1) { const ai = g.ai; u.hx = ai.rally[0] + 0.5 + ((u.id % 5) - 2) * 1.6; u.hy = ai.rally[1] + 0.5 + ((u.id % 3) - 1) * 1.6; u.dx = u.hx; u.dy = u.hy; }
+    if (b.o === 1) { const ai = g.ai, f = nearestFree(g, ai.rally[0] + ((u.id % 5) - 2) * 2, ai.rally[1] + ((u.id % 3) - 1) * 2, 9, claimedTiles(g, 1, u)); if (f) { u.hx = f[0] + 0.5; u.hy = f[1] + 0.5; u.dx = u.hx; u.dy = u.hy; } }          // a free tile of its own for every squad, never a rock
     else g.ev.push({ k: 'squad', id: u.id, tick: g.tick });
     if (b.o === 1) { let nd = 0; for (const x of g.un) if (x.o === 1 && x.df && x.hp > 0) nd++; if (nd < NDEF && g.ai.n >= 1) u.df = 1; }       // after the first wave left, the next two squads (and replacements) stay home as defenders
     b.todo = 0; b.q = 0;
@@ -821,17 +879,18 @@
 
   // ---- enemy AI: the same rules as yours. It has workers and carriers, pays real costs from its own stock and places buildings by the same placement rules ----
   // [building, earliest second, miner mode]
-  const AI_PLAN = [['timber', 5], ['hunter', 25], ['miner', 45, 0], ['timber', 70], ['forester', 95], ['barracks', 110], ['miner', 85, 1], ['tower', 175, 0, 0], ['hunter', 205], ['store', 235], ['archery', 265], ['tower', 305, 0, 1], ['timber', 335], ['barracks', 385], ['tower', 435, 0, 2], ['miner', 480, 0], ['armory', 520], ['archery', 540], ['tower', 590, 0, 3], ['store', 600], ['tower', 660, 0, 4], ['tower', 760, 0, 5]];
-  // guard towers stand in a ring around the enemy town center (radius GUARD_R). Ring places in the order they are built: toward you, the two flanks, the diagonals, the back
-  const GUARD_R = 10, GUARD_DIRS = [[1, 0], [0.7071, 0.7071], [0, 1], [-0.7071, 0.7071], [-1, 0], [-0.7071, -0.7071], [0, -1], [0.7071, -0.7071]], GUARD_ORDER = [0, 3, 4, 1, 2, 7];
+  const AI_PLAN = [['timber', 5], ['hunter', 25], ['miner', 45, 0], ['timber', 70], ['forester', 95], ['barracks', 110], ['miner', 85, 1], ['tower', 175, 0, 0], ['hunter', 205], ['store', 235], ['archery', 265], ['tower', 305, 0, 1], ['timber', 335], ['miner', 350, 0], ['barracks', 385], ['tower', 435, 0, 2], ['miner', 480, 0], ['armory', 520], ['archery', 540], ['tower', 590, 0, 3], ['store', 600], ['tower', 660, 0, 4], ['tower', 760, 0, 5], ['tower', 860, 0, 6], ['tower', 950, 0, 7], ['tower', 1040, 0, 8], ['tower', 1140, 0, 9]];
+  // Guard towers stand in a wide ring around the enemy town center. RING = [cos, sin, radius] of the angle from the direction toward your town center: a front arc of 7 towers 19 tiles out
+  // (centre, then +-22, +-44, +-65 degrees, about 7 tiles apart, so their 7.5-tile ranges overlap into one line), then three on the sides and the back, 12 tiles out. They are built in this order.
+  const RING = [[1, 0, 19], [0.927, 0.375, 19], [0.927, -0.375, 19], [0.719, 0.695, 19], [0.719, -0.695, 19], [0.423, 0.906, 19], [0.423, -0.906, 19], [-0.707, 0.707, 12], [-0.707, -0.707, 12], [-1, 0, 12]];
   const NDEF = 2;                                     // squads that stay at home as defenders and are not sent on waves
   function initAI(g) {
     const E = g.tcs[1], dm = g.dm;
     const first = dm < 1 ? 330 : dm > 1 ? 230 : 270;
     const rc = [Math.round(E.cx - 8), Math.round(E.cy + 8)];
-    g.ai = { slots: AI_PLAN.map(p => ({ k: p[0], at: p[1] * TPS, mode: p[2] | 0, dir: p[3] | 0, id: 0 })), nextWave: first * TPS, nextUp: 260 * TPS, nextRes: 0, n: 0, strong: false, heavy: 0, rally: rc, nextDef: 0 };
+    g.ai = { slots: AI_PLAN.map(p => ({ k: p[0], at: p[1] * TPS, mode: p[2] | 0, dir: p[3] | 0, id: 0, fail: 0 })), nextWave: first * TPS, nextUp: 260 * TPS, nextRes: 0, n: 0, strong: false, heavy: 0, rally: rc, nextDef: 0 };
   }
-  function reachOf(g, o, cx, cy, margin) {       // is a finished storage of o close enough to collect from a building at (cx, cy)?
+  function reachOf(g, o, cx, cy, margin) {       // is a finished storage of o close enough to collect from a building at (cx, cy)? (straight line; the AI uses walkReach, the walking distance)
     for (const b of g.bl) { if (b.dead || b.o !== o || !b.done || !BT[b.k].store) continue; const dx = b.cx - cx, dy = b.cy - cy, R = BT[b.k].R - margin; if (dx * dx + dy * dy <= R * R) return true; }
     return false;
   }
@@ -842,21 +901,30 @@
     if (!pn) { pcx = E.cx; pcy = E.cy; } else { pcx /= pn; pcy /= pn; }
     const vx = P.cx - E.cx, vy = P.cy - E.cy, vl = Math.sqrt(vx * vx + vy * vy) || 1;
     let tx = E.cx + vx / vl * 7, ty = E.cy + vy / vl * 7;
-    if (k === 'tower') {      // the e.dir-th guard spot of the ring, counted from the direction of your town center
-      const ord = GUARD_DIRS.map((v, i) => ({ i, dot: v[0] * vx / vl + v[1] * vy / vl })).sort((p, q) => q.dot - p.dot || p.i - q.i), v = GUARD_DIRS[ord[GUARD_ORDER[e.dir % GUARD_ORDER.length]].i];
-      tx = E.cx + v[0] * GUARD_R; ty = E.cy + v[1] * GUARD_R;
+    let towerR = 0;
+    if (k === 'tower') {      // the e.dir-th spot of the ring, rotated from the direction of your town center (kept inside the map)
+      const rg = RING[e.dir % RING.length], ux = vx / vl, uy = vy / vl, c = rg[0], sn = rg[1];
+      tx = Math.max(4, Math.min(g.N - 5, E.cx + (ux * c - uy * sn) * rg[2])); ty = Math.max(4, Math.min(g.N - 5, E.cy + (ux * sn + uy * c) * rg[2]));
+      towerR = 6;
     }
-    const R = 22;
+    const R = k === 'tower' ? 27 : 22;
     for (let y = Math.max(2, Math.floor(E.cy - R)); y < Math.min(g.N - 3, E.cy + R); y++) for (let x = Math.max(2, Math.floor(E.cx - R)); x < Math.min(g.N - 3, E.cx + R); x++) {
       if (placeError(g, 1, k, x, y, true, e.mode)) continue;
       const cx = x + d.w / 2, cy = y + d.h / 2;
       let sc;
       if (prod || k === 'forester') {
-        if (!reachOf(g, 1, cx, cy, 1.5)) continue;
+        if (!reachOf(g, 1, cx, cy, 1.5) || walkReach(g, 1, x, y, d.w, d.h) > 14) continue;                 // a storage has to be reachable on foot, not just near as the crow flies
         if (k === 'miner' && countNear(g, cx, cy, d.rad, (gg, i) => gg.ter[i] === (e.mode ? ORE : ROCK)) < 2) continue;
         const dx = cx - E.cx, dy = cy - E.cy; sc = dx * dx + dy * dy - 9 * (k === 'forester' ? 0 : countNear(g, cx, cy, d.rad, k === 'timber' ? isTree : k === 'hunter' ? isWood : (gg, i) => gg.ter[i] === (e.mode ? ORE : ROCK)));
       } else if (k === 'store') { const dx = cx - pcx, dy = cy - pcy; sc = dx * dx + dy * dy; }
-      else { const dx = cx - tx, dy = cy - ty; sc = dx * dx + dy * dy; }
+      else {
+        const dx = cx - tx, dy = cy - ty; sc = dx * dx + dy * dy;
+        if (towerR) {         // a guard tower stays close to its spot and does not crowd another tower
+          if (sc > towerR * towerR) continue;
+          let crowd = false; for (const b of g.bl) if (!b.dead && b.o === 1 && b.k === 'tower' && (b.cx - cx) * (b.cx - cx) + (b.cy - cy) * (b.cy - cy) < 36) { crowd = true; break; }
+          if (crowd) continue;
+        }
+      }
       sc += hash2(x, y, g.seed) * 6;
       if (sc < bs) { bs = sc; best = [x, y]; }
     }
@@ -869,15 +937,15 @@
     if (tick % 15 === 0) {
       for (const e of ai.slots) {
         if (e.id || tick < e.at) continue;
-        const d = BT[e.k]; if (!canAfford(g, d.cost, 1)) break;
-        const p = aiPlace(g, e); if (!p) { e.at = tick + 300; continue; }
+        const d = BT[e.k]; if (!canAfford(g, d.cost, 1)) { if ((e.k === 'tower' && e.dir >= 2) || tick - e.at > 120 * TPS) continue; break; }          // a later guard tower, or anything the AI has been unable to pay for 2 minutes (ore that ran out), does not hold up the rest of the plan
+        const p = aiPlace(g, e); if (!p) { e.at = ++e.fail >= 4 && e.k === 'tower' ? 1e12 : tick + 300; continue; }          // no spot (a lake, rock): a guard tower tries again, then gives that spot up
         pay(g, d.cost, 1, 1); const b = addBuilding(g, 1, e.k, p[0], p[1], false); e.id = b.id;
         if (e.k === 'miner') { b.mode = e.mode; b.ot = e.mode ? OR : ST; }
         break;
       }
     }
     // due: a building the plan wants now and the AI cannot pay yet, so it does not spend its money on soldiers
-    let due = false; for (const e of ai.slots) if (!e.id && tick >= e.at) { due = true; break; }
+    let due = false; for (const e of ai.slots) if (!e.id && tick >= e.at && tick - e.at <= 120 * TPS && !(e.k === 'tower' && e.dir >= 2)) { due = true; break; }
     // upgrades: now and then the least upgraded building of a kind gets its next level
     if (tick >= ai.nextUp && !due) {
       const order = ['timber', 'miner', 'hunter', 'barracks', 'archery', 'store', 'tower', 'tc'], cap = Math.min(MAXLV, 1 + Math.floor(tick / TPS / 150));
@@ -1038,8 +1106,9 @@
     if (g.tick % 30 === 0) g.bl = g.bl.filter(b => !b.dead);
     // units
     const un = g.un;
-    for (let i = 0; i < un.length; i++) {
-      const u = un[i]; if (u.hp <= 0) continue;
+    const n0 = un.length, off = n0 ? g.tick % n0 : 0;           // the start of the round moves every tick, so the units at the end of the list do not always get the path budget last
+    for (let k = 0; k < n0; k++) {
+      const u = un[(k + off) % n0]; if (u.hp <= 0) continue;
       if (u.k === 'w') workerTick(g, u); else if (u.k === 'c') carrierTick(g, u); else milTick(g, u);
     }
     separate(g);
@@ -1089,11 +1158,11 @@
         default: return T + a.a + t36(a.id);
       }
     });
-    return 'CS6.' + g.seed.toString(36) + '.' + name + '.' + g.tick.toString(36) + '.' + g.difficulty + '.' + g.size + '.' + mv.join('_');
+    return 'CS7.' + g.seed.toString(36) + '.' + name + '.' + g.tick.toString(36) + '.' + g.difficulty + '.' + g.size + '.' + mv.join('_');
   }
   function decodeReplay(code) {
     const p = String(code || '').trim().split('.');
-    if (p.length !== 7 || p[0] !== 'CS6') return null;
+    if (p.length !== 7 || p[0] !== 'CS7') return null;
     const seed = parseInt(p[1], 36), end = parseInt(p[3], 36);
     if (!isFinite(seed) || !isFinite(end) || !DIFFICULTY[p[4]] || !SIZES[p[5]] || !/^[A-Za-z0-9]{1,12}$/.test(p[2])) return null;
     const ev = [], P = v => parseInt(v, 36);
@@ -1134,6 +1203,6 @@
   const api = { VERSION, TPS, DT, SIZES, DIFFICULTY, RNAME, GSIZE, figs, GRASS, WATER, ROCK, ORE, TREE, SAP, TREE_WOOD, SCORE, BT, BORDER, UT, START_RES,
     newGame, tick, act, apply, placeError, resNear, canAfford, moveGroup, scoreParts, score, secs, encodeReplay, decodeReplay, newReplay, replayTick, hash, rankOf, RANKS,
     mulberry32, rectDist, unitsOf, rallyOf, astar, nearestFree, addBuilding, addUnit, connected, nearestEnemyBuilding, setBlk,
-    MAXLV, WOOD_MIN, RESEARCH, rsCost, RS_DMG, RS_ARM, track, woodMap, isWood, upCost, repairCost, unitTicks, squadTicks, squadCost, slotIds, squadIds, bmult, lvMul, setSlot, reachOf };
+    MAXLV, WOOD_MIN, RESEARCH, rsCost, RS_DMG, RS_ARM, track, woodMap, isWood, upCost, repairCost, unitTicks, squadTicks, squadCost, slotIds, squadIds, bmult, lvMul, setSlot, reachOf, walkReach, walkMap, carryCap };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Sim = api;
 })(typeof self !== 'undefined' ? self : this);
