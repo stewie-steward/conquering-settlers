@@ -976,7 +976,7 @@
       if (ai.strong) ai.heavy = 0;
     }
     g.waveLog.push({ n, strong: ai.strong, tick: g.tick, size: sent, squads: send.length, target: send.length ? 1 : 0, flank });
-    g.ev.push({ k: 'wave', n, strong: ai.strong, size: sent, squads: send.length, tick: g.tick, flank });
+    if (send.length) g.ev.push({ k: 'wave', n, strong: ai.strong, size: sent, squads: send.length, tick: g.tick, flank });     // no message for a wave with nothing to send
     // schedule the next one; a strong wave is never one of the first three
     const iv = (100 + Math.floor(g.rng() * 40)) * (dm < 1 ? 1.2 : dm > 1 ? 0.85 : 1);
     ai.nextWave = g.tick + Math.floor(iv * TPS);

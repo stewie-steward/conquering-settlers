@@ -552,6 +552,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
       const before = Math.min(...df.map(dist)), a = S.addUnit(g, 0, 's', tw.cx + 7, tw.cy); a.dx = -1; a.hp = a.mhp = 1e6; tw.ht = g.tick;
       let minD = 1e9; for (let i = 0; i < 20 * 30; i++) { if (i % 10 === 0) tw.ht = g.tick; S.tick(g); minD = Math.min(minD, ...df.filter(u => u.hp > 0).map(u => Math.sqrt((u.x - a.x) * (u.x - a.x) + (u.y - a.y) * (u.y - a.y)))); }
       if (minD < 4) okDef++;
+      console.log('  defender check: seed ' + seed + ' ' + 'defenders ' + df.length + ', closest approach to the attacker ' + minD.toFixed(1) + '\n');
       ok(true, 'seed ' + seed + ': defenders ' + df.length + ', start distance to tower ' + before.toFixed(1) + ', closest approach to the attacker ' + minD.toFixed(1));
     }
   }
