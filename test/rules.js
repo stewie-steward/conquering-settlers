@@ -298,7 +298,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   ok(strongSeen > 0, 'strong waves happen later (' + strongSeen + ' of ' + total + ' waves)');
   ok(firstOk === 18, 'every game gets waves with soldiers (' + firstOk + '/18)');
   ok(villages === 18, 'the AI builds a village with camps, barracks and towers (' + villages + '/18)');
-  ok(Math.abs(size1 / 6 - 210) < 45, 'first normal wave at about 3:30 (' + Math.round(size1 / 6) + ' s)');
+  ok(Math.abs(size1 / 6 - 270) < 45, 'first normal wave at about 4:30 (' + Math.round(size1 / 6) + ' s)');
   console.log('  (ai check took ' + (Date.now() - t0) + ' ms)');
   // the AI plays by the rules: no cheating on placement
   const g = S.newGame({ seed: 4 }); g.tcs[0].hp = g.tcs[0].mhp = 1e9; run(g, 400);
@@ -354,7 +354,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   const run2 = lvl => { const gd = S.newGame({ seed: 3 }); gd.ai.nextWave = 1e9; gd.rl[0][0] = lvl; const a = S.addUnit(gd, 0, 's', 20.5, 20.5), e = S.addUnit(gd, 1, 's', 21.5, 20.5); e.dx = -1; a.dx = -1; a.cd = 1e6; let t = 0; while (a.hp === a.mhp && t++ < 100) S.tick(gd); return a.mhp - a.hp; };
   const a0 = run2(0), a9 = run2(9); ok(Math.abs(a0 / a9 - 1.54) < 0.01, 'level 9 swordsmen take 35% less damage (' + a0 + ' -> ' + a9 + ')');
   // replay code of research
-  ok(S.encodeReplay(g, 'T').split('.')[0] === 'CS5', 'replay codes start with CS5');
+  ok(S.encodeReplay(g, 'T').split('.')[0] === 'CS6', 'replay codes start with CS6');
   // the AI builds an armory and researches over a long game
   const ga = S.newGame({ seed: 9 }); ga.tcs[0].hp = ga.tcs[0].mhp = 1e9; ga.ai.nextWave = 1e9; run(ga, 1100);
   const aa = ga.bl.find(b => !b.dead && b.o === 1 && b.k === 'armory'); ok(!!aa, 'the enemy builds an armory'); ok(ga.rl[1][0] + ga.rl[1][1] >= 2, 'and researches (levels ' + ga.rl[1].join('/') + ')'); ok(ga.rl[0][0] === 0, 'your levels are yours alone');
@@ -408,7 +408,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
     if (pS) { const g2 = S.newGame({ seed: 6 }); rich(g2); S.act(g2, { a: 'b', k: 'miner', x: pS[0], y: pS[1] }); const b = g2.bl[g2.bl.length - 1]; ok(b.mode === 0 && b.ot === 2, 'default mode is stone'); }
     const code = (() => { const g3 = S.newGame({ seed: 6 }); rich(g3); if (pO) S.act(g3, { a: 'b', k: 'miner', x: pO[0], y: pO[1], m: 1 }); const q = g3.bl[g3.bl.length - 1]; S.tick(g3); S.act(g3, { a: 'z', id: q.id }); return S.encodeReplay(g3, 'X'); })();
     const rp = S.decodeReplay(code); ok(rp && rp.events.length >= 1 && rp.events[0][1].m === 1 && rp.events[0][1].k === 'miner', 'the miner mode survives the replay code');
-    ok(S.decodeReplay('CS5.1.A.1.normal.normal.1:bt3,4,1') === null, 'a mode on a non-miner is refused');
+    ok(S.decodeReplay('CS6.1.A.1.normal.normal.1:bt3,4,1') === null, 'a mode on a non-miner is refused');
     if (pO) { const r = S.newReplay(S.decodeReplay(code)); r.g.res = [999, 999, 999, 999]; while (S.replayTick(r)); ok(true, 'replay of it runs'); }
   }
   // enemy waves: direct to your town center, now and then around your towers
@@ -530,8 +530,34 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   ok(rp2 && S.hash(rr.g) === S.hash(live) && rr.g.tick === live.tick, 'replay reproduces the game exactly (hash)');
   ok(live.moves.length > 2, 'the test game had moves (' + live.moves.length + ')');
   ok(g.moves.some(m => m[1].a === 'n') && g.moves.some(m => m[1].a === 'g') && g.moves.some(m => m[1].a === 'r') && canon(rp.events) === canon(g.moves.map(m => [m[0], m[1]])), 'squad commands (n, g, research) survive the replay code unchanged');
-  ok(S.decodeReplay('CS5.zz.bad.1.normal.normal.') !== null, 'decode runs');
-  ok(S.decodeReplay('XX9.1.A.1.normal.normal.') === null && S.decodeReplay('CS5.1.A.1.silly.normal.') === null && S.decodeReplay('CS5.1.A.1.normal.normal.1:q5') === null && S.decodeReplay('CS2.1.A.1.normal.normal.') === null && S.decodeReplay('CS5.1.A.1.normal.normal.1:n5,5') === null && S.decodeReplay('CS3.1.A.1.normal.normal.') === null && S.decodeReplay('CS4.1.A.1.normal.normal.') === null && S.decodeReplay('CS5.1.A.1.normal.normal.1:r5,2') === null && S.decodeReplay('CS1.1.A.1.normal.normal.') === null, 'bad codes and codes of the old rules are refused');
+  ok(S.decodeReplay('CS6.zz.bad.1.normal.normal.') !== null, 'decode runs');
+  ok(S.decodeReplay('XX9.1.A.1.normal.normal.') === null && S.decodeReplay('CS6.1.A.1.silly.normal.') === null && S.decodeReplay('CS6.1.A.1.normal.normal.1:q5') === null && S.decodeReplay('CS2.1.A.1.normal.normal.') === null && S.decodeReplay('CS6.1.A.1.normal.normal.1:n5,5') === null && S.decodeReplay('CS3.1.A.1.normal.normal.') === null && S.decodeReplay('CS4.1.A.1.normal.normal.') === null && S.decodeReplay('CS6.1.A.1.normal.normal.1:r5,2') === null && S.decodeReplay('CS1.1.A.1.normal.normal.') === null, 'bad codes and codes of the old rules are refused');
+}
+// round 6: guard towers in a ring, home defenders, later first wave
+{
+  let okRing = 0, okDef = 0, okEmpty = 0; const rows = [];
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const g = S.newGame({ seed }); g.tcs[0].hp = g.tcs[0].mhp = 1e9; g.ai.nextWave = 1e9; run(g, 780);
+    const E = g.tcs[1], tw = g.bl.filter(b => !b.dead && b.o === 1 && b.k === 'tower' && b.done);
+    const oct = new Set(tw.map(b => Math.floor(((Math.atan2(b.cy - E.cy, b.cx - E.cx) + Math.PI) / (Math.PI / 4)) % 8)));
+    const far = tw.filter(b => { const dx = b.cx - E.cx, dy = b.cy - E.cy; return dx * dx + dy * dy > 6 * 6; }).length;
+    if (tw.length >= 3 && oct.size >= 3 && far >= 3) okRing++; rows.push(tw.length + '/' + oct.size);
+  }
+  ok(okRing >= 5, 'the enemy builds guard towers around its base, not only on one side (' + okRing + '/6 games, towers/directions ' + rows.join(' ') + ')');
+  for (const seed of [2, 3]) {
+    const g = S.newGame({ seed }); g.tcs[0].hp = g.tcs[0].mhp = 1e9; g.ai.nextWave = 1e9; g.ai.n = 1; g.rs[1] = [9999, 9999, 9999, 9999];
+    run(g, 700); const df = g.un.filter(u => u.o === 1 && u.df && u.hp > 0), tw = g.bl.find(b => !b.dead && b.o === 1 && b.k === 'tower' && b.done);
+    if (df.length === 2 && tw) {
+      const dist = u => Math.sqrt((u.x - tw.cx) * (u.x - tw.cx) + (u.y - tw.cy) * (u.y - tw.cy));
+      const before = Math.min(...df.map(dist)), a = S.addUnit(g, 0, 's', tw.cx + 7, tw.cy); a.dx = -1; a.hp = a.mhp = 1e6; tw.ht = g.tick;
+      let minD = 1e9; for (let i = 0; i < 20 * 30; i++) { if (i % 10 === 0) tw.ht = g.tick; S.tick(g); minD = Math.min(minD, ...df.filter(u => u.hp > 0).map(u => Math.sqrt((u.x - a.x) * (u.x - a.x) + (u.y - a.y) * (u.y - a.y)))); }
+      if (minD < 4) okDef++;
+      ok(true, 'seed ' + seed + ': defenders ' + df.length + ', start distance to tower ' + before.toFixed(1) + ', closest approach to the attacker ' + minD.toFixed(1));
+    }
+  }
+  ok(okDef >= 1, 'defenders walk to a soldier that attacks a guard tower');
+  { const g = S.newGame({ seed: 5 }); g.ai.nextWave = 1e9; run(g, 600); ok(g.un.every(u => !u.df), 'no defenders before the first wave has left'); }
+  { const g = S.newGame({ seed: 5 }); g.rs[1] = [9999, 9999, 9999, 9999]; g.ai.nextWave = 1e9; g.ai.n = 2; run(g, 900); ok(g.un.filter(u => u.o === 1 && u.df && u.hp > 0).length === 2, 'exactly two defender squads'); g.ai.nextWave = g.tick + 1; run(g, 3); ok(g.un.filter(u => u.o === 1 && u.raid).every(u => !u.df), 'defenders are not sent on waves'); }
 }
 console.log(fail ? ('\n' + fail + ' FAILED, ' + pass + ' passed') : ('\nall ' + pass + ' checks passed'));
 process.exit(fail ? 1 : 0);

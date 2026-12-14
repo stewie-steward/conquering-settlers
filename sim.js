@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const TPS = 30, DT = 1 / TPS;
-  const VERSION = 'rules 5';
+  const VERSION = 'rules 6';
   const SIZES = { small: 72, normal: 96, large: 128 };
   const DIFFICULTY = { easy: 0.75, normal: 1, hard: 1.3 };
   const TM = 0, FD = 1, ST = 2, OR = 3;                 // resource indices: timber, food, stone, ore
@@ -276,7 +276,7 @@
   }
   function addUnit(g, o, k, x, y) {
     const d = UT[k];
-    const hp = d.hp * (d.fig || 1), u = { id: g.nid++, o, k, x, y, hp, mhp: hp, b: 0, st: 0, tm: 0, c: 0, ct: 0, path: null, pi: 0, pg: -1, tg: 0, dx: -1, dy: -1, cd: 0, grp: 0, raid: 0, hx: -1, hy: -1, pw: 0, rp: 0, sl: 0, mi: 0, sm: 1, pc: 0, wp: null, wi: 0 };
+    const hp = d.hp * (d.fig || 1), u = { id: g.nid++, o, k, x, y, hp, mhp: hp, b: 0, st: 0, tm: 0, c: 0, ct: 0, path: null, pi: 0, pg: -1, tg: 0, dx: -1, dy: -1, cd: 0, grp: 0, raid: 0, df: 0, hx: -1, hy: -1, pw: 0, rp: 0, sl: 0, mi: 0, sm: 1, pc: 0, wp: null, wi: 0 };
     g.un.push(u); g.ent.set(u.id, u);
     return u;
   }
@@ -815,17 +815,21 @@
     const u = spawnSoldier(g, b, k);
     if (b.o === 1) { const ai = g.ai; u.hx = ai.rally[0] + 0.5 + ((u.id % 5) - 2) * 1.6; u.hy = ai.rally[1] + 0.5 + ((u.id % 3) - 1) * 1.6; u.dx = u.hx; u.dy = u.hy; }
     else g.ev.push({ k: 'squad', id: u.id, tick: g.tick });
+    if (b.o === 1) { let nd = 0; for (const x of g.un) if (x.o === 1 && x.df && x.hp > 0) nd++; if (nd < NDEF && g.ai.n >= 1) u.df = 1; }       // after the first wave left, the next two squads (and replacements) stay home as defenders
     b.todo = 0; b.q = 0;
   }
 
   // ---- enemy AI: the same rules as yours. It has workers and carriers, pays real costs from its own stock and places buildings by the same placement rules ----
   // [building, earliest second, miner mode]
-  const AI_PLAN = [['timber', 5], ['hunter', 25], ['miner', 45, 0], ['timber', 70], ['forester', 95], ['barracks', 110], ['miner', 85, 1], ['tower', 175], ['hunter', 205], ['store', 235], ['archery', 265], ['tower', 305], ['timber', 335], ['barracks', 385], ['tower', 435], ['miner', 480, 0], ['armory', 520], ['archery', 540], ['store', 600], ['tower', 660]];
+  const AI_PLAN = [['timber', 5], ['hunter', 25], ['miner', 45, 0], ['timber', 70], ['forester', 95], ['barracks', 110], ['miner', 85, 1], ['tower', 175, 0, 0], ['hunter', 205], ['store', 235], ['archery', 265], ['tower', 305, 0, 1], ['timber', 335], ['barracks', 385], ['tower', 435, 0, 2], ['miner', 480, 0], ['armory', 520], ['archery', 540], ['tower', 590, 0, 3], ['store', 600], ['tower', 660, 0, 4], ['tower', 760, 0, 5]];
+  // guard towers stand in a ring around the enemy town center (radius GUARD_R). Ring places in the order they are built: toward you, the two flanks, the diagonals, the back
+  const GUARD_R = 10, GUARD_DIRS = [[1, 0], [0.7071, 0.7071], [0, 1], [-0.7071, 0.7071], [-1, 0], [-0.7071, -0.7071], [0, -1], [0.7071, -0.7071]], GUARD_ORDER = [0, 3, 4, 1, 2, 7];
+  const NDEF = 2;                                     // squads that stay at home as defenders and are not sent on waves
   function initAI(g) {
     const E = g.tcs[1], dm = g.dm;
-    const first = dm < 1 ? 270 : dm > 1 ? 170 : 210;
+    const first = dm < 1 ? 330 : dm > 1 ? 230 : 270;
     const rc = [Math.round(E.cx - 8), Math.round(E.cy + 8)];
-    g.ai = { slots: AI_PLAN.map(p => ({ k: p[0], at: p[1] * TPS, mode: p[2] | 0, id: 0 })), nextWave: first * TPS, nextUp: 260 * TPS, nextRes: 0, n: 0, strong: false, heavy: 0, rally: rc };
+    g.ai = { slots: AI_PLAN.map(p => ({ k: p[0], at: p[1] * TPS, mode: p[2] | 0, dir: p[3] | 0, id: 0 })), nextWave: first * TPS, nextUp: 260 * TPS, nextRes: 0, n: 0, strong: false, heavy: 0, rally: rc, nextDef: 0 };
   }
   function reachOf(g, o, cx, cy, margin) {       // is a finished storage of o close enough to collect from a building at (cx, cy)?
     for (const b of g.bl) { if (b.dead || b.o !== o || !b.done || !BT[b.k].store) continue; const dx = b.cx - cx, dy = b.cy - cy, R = BT[b.k].R - margin; if (dx * dx + dy * dy <= R * R) return true; }
@@ -837,7 +841,11 @@
     if (k === 'store') { for (const b of g.bl) if (!b.dead && b.o === 1 && b.done && BT[b.k].prod != null) { pcx += b.cx; pcy += b.cy; pn++; } }
     if (!pn) { pcx = E.cx; pcy = E.cy; } else { pcx /= pn; pcy /= pn; }
     const vx = P.cx - E.cx, vy = P.cy - E.cy, vl = Math.sqrt(vx * vx + vy * vy) || 1;
-    const tx = E.cx + vx / vl * (k === 'tower' ? 9 + (g.ai.n < 4 ? 0 : 3) : 7), ty = E.cy + vy / vl * (k === 'tower' ? 9 + (g.ai.n < 4 ? 0 : 3) : 7);
+    let tx = E.cx + vx / vl * 7, ty = E.cy + vy / vl * 7;
+    if (k === 'tower') {      // the e.dir-th guard spot of the ring, counted from the direction of your town center
+      const ord = GUARD_DIRS.map((v, i) => ({ i, dot: v[0] * vx / vl + v[1] * vy / vl })).sort((p, q) => q.dot - p.dot || p.i - q.i), v = GUARD_DIRS[ord[GUARD_ORDER[e.dir % GUARD_ORDER.length]].i];
+      tx = E.cx + v[0] * GUARD_R; ty = E.cy + v[1] * GUARD_R;
+    }
     const R = 22;
     for (let y = Math.max(2, Math.floor(E.cy - R)); y < Math.min(g.N - 3, E.cy + R); y++) for (let x = Math.max(2, Math.floor(E.cx - R)); x < Math.min(g.N - 3, E.cx + R); x++) {
       if (placeError(g, 1, k, x, y, true, e.mode)) continue;
@@ -904,6 +912,20 @@
       const c = squadCost(k); if (!canAfford(g, c, 1)) continue;
       pay(g, c, 1, 1); b.todo = 1; b.kq = k; b.q = b.qt = squadTicks(b, k); if (k === 'k') ai.heavy++;
     }
+    // defenders: when a guard tower or the town center is hit, the home squads walk to the nearest of your soldiers around it; afterwards they walk home on their own (u.hx)
+    if (tick % 15 === 0 && tick >= ai.nextDef) {
+      let hit = null; for (const b of g.bl) if (!b.dead && b.o === 1 && b.done && (b.k === 'tower' || b.k === 'tc') && tick - b.ht < 45) { hit = b; break; }
+      if (hit) {
+        let near = null, nd = 17 * 17; for (const u of g.un) { if (u.o !== 0 || u.hp <= 0 || UT[u.k].civ) continue; const dx = u.x - hit.cx, dy = u.y - hit.cy, d2 = dx * dx + dy * dy; if (d2 < nd) { nd = d2; near = u; } }
+        const ids = []; for (const u of g.un) if (u.o === 1 && u.df && u.hp > 0) ids.push(u.id);
+        if (near && ids.length) {
+          const home = ids.map(id => { const u = g.ent.get(id); return [u.hx, u.hy]; });
+          moveGroup(g, ids, Math.floor(near.x), Math.floor(near.y), false);
+          ids.forEach((id, i) => { const u = g.ent.get(id); u.hx = home[i][0]; u.hy = home[i][1]; });
+          ai.nextDef = tick + 90;
+        }
+      }
+    }
     // waves
     if (tick >= ai.nextWave) launchWave(g);
   }
@@ -934,7 +956,7 @@
     const ai = g.ai, n = ai.n + 1, dm = g.dm;
     const sz = Math.floor((3 + 2 * n) * dm * (ai.strong ? 1.9 : 1));
     const pool = [];
-    for (const u of g.un) if (u.o === 1 && !UT[u.k].civ && !u.raid && u.hp > 0) pool.push(u);
+    for (const u of g.un) if (u.o === 1 && !UT[u.k].civ && !u.raid && !u.df && u.hp > 0) pool.push(u);
     pool.sort((a, b) => (b.k === 'k') - (a.k === 'k') || a.id - b.id);
     if (!pool.length && g.tick < ai.nextWave + 120 * TPS) return;     // no squad ready yet: the wave waits for the first one
     const send = []; let sent = 0;                                     // wave sizes are in soldiers; squads go until the size is (nearly) reached
@@ -1067,11 +1089,11 @@
         default: return T + a.a + t36(a.id);
       }
     });
-    return 'CS5.' + g.seed.toString(36) + '.' + name + '.' + g.tick.toString(36) + '.' + g.difficulty + '.' + g.size + '.' + mv.join('_');
+    return 'CS6.' + g.seed.toString(36) + '.' + name + '.' + g.tick.toString(36) + '.' + g.difficulty + '.' + g.size + '.' + mv.join('_');
   }
   function decodeReplay(code) {
     const p = String(code || '').trim().split('.');
-    if (p.length !== 7 || p[0] !== 'CS5') return null;
+    if (p.length !== 7 || p[0] !== 'CS6') return null;
     const seed = parseInt(p[1], 36), end = parseInt(p[3], 36);
     if (!isFinite(seed) || !isFinite(end) || !DIFFICULTY[p[4]] || !SIZES[p[5]] || !/^[A-Za-z0-9]{1,12}$/.test(p[2])) return null;
     const ev = [], P = v => parseInt(v, 36);
