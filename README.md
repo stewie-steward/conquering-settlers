@@ -62,7 +62,7 @@ The settings, the leaderboard and a hidden tab pause the game.
 Score = 1 per second + 5 per enemy killed + 25 per enemy building destroyed, and for a win 1500 + 2 per second under 40 minutes; all times the difficulty. Every finished game goes on the leaderboard (trophy button, best 20, kept in `localStorage` on the device; Safari and the home-screen app each have their own board). Ranks: 1st Emperor, 2nd and 3rd Duke, the rest Settler.
 
 ## Replays
-Every game is reproducible from its **replay code** (`CS7.<seed>.<name>.<end tick>.<difficulty>.<size>.<moves>`) shown on the end screen and in the leaderboard (copy button, play button). The replay player has 1x / 2x / 4x and pause; scroll and zoom work in it too. Codes only work with the same rules version: a balance change makes old codes invalid.
+Every game is reproducible from its **replay code** (`CS8.<seed>.<name>.<end tick>.<difficulty>.<size>.<moves>`) shown on the end screen and in the leaderboard (copy button, play button). The replay player has 1x / 2x / 4x and pause; scroll and zoom work in it too. Codes only work with the same rules version: a balance change makes old codes invalid. Codes from rules 7 play in the previous version at `v7/index.html`.
 
 ## Run and test locally
 Plain files, no build step: serve the folder (`python3 -m http.server`) and open `index.html`.

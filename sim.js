@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const TPS = 30, DT = 1 / TPS;
-  const VERSION = 'rules 7', CODE = 'CS7';              // replay codes of this rules version start with CODE
+  const VERSION = 'rules 8', CODE = 'CS8';              // replay codes of this rules version start with CODE
   const SIZES = { small: 72, normal: 96, large: 128 };
   const DIFFICULTY = { easy: 0.75, normal: 1, hard: 1.3 };
   const TM = 0, FD = 1, ST = 2, OR = 3;                 // resource indices: timber, food, stone, ore
@@ -887,6 +887,7 @@
   // Guard towers stand in a wide ring around the enemy town center. RING = [cos, sin, radius] of the angle from the direction toward your town center: a front arc of 7 towers 19 tiles out
   // (centre, then +-22, +-44, +-65 degrees, about 7 tiles apart, so their 7.5-tile ranges overlap into one line), then three on the sides and the back, 12 tiles out. They are built in this order.
   const RING = [[1, 0, 19], [0.927, 0.375, 19], [0.927, -0.375, 19], [0.719, 0.695, 19], [0.719, -0.695, 19], [0.423, 0.906, 19], [0.423, -0.906, 19], [-0.707, 0.707, 12], [-0.707, -0.707, 12], [-1, 0, 12]];
+  const WAVE_SHARE = 0.6;                              // share of the home army (without the defenders) a wave from number 4 on takes along, at least
   const NDEF = 2;                                     // squads that stay at home as defenders and are not sent on waves
   function initAI(g) {
     const E = g.tcs[1], dm = g.dm;
@@ -934,6 +935,37 @@
     }
     return best;
   }
+  // The plan above is fixed; this is what the enemy does in addition once it is running: it looks at what it is short of and builds the producer for it (a miner may be switched from stone to ore),
+  // adds a storage house for new producers, and puts a surplus into more barracks / archeries. Caps grow with time, so the enemy economy keeps growing like a player's does.
+  const GROW_TARGET = [150, 150, 120, 90];            // stock it aims at: timber, food, stone, ore
+  function aiGrow(g) {
+    const ai = g.ai, rs = g.rs[1], secs = g.tick / TPS; if (secs < 200) return;
+    const mine = g.bl.filter(b => !b.dead && b.o === 1), cnt = k => { let n = 0; for (const b of mine) if (b.k === k) n++; return n; };
+    const lim = (a, per, mx) => Math.min(mx, Math.floor(a + (secs - 200) / per));
+    const miners = mine.filter(b => b.k === 'miner'), stoneM = miners.filter(b => !b.mode), oreM = miners.filter(b => b.mode);
+    const build = (k, mode) => {
+      const d = BT[k]; if (!canAfford(g, d.cost, 1)) return false;
+      const e = { k, mode, dir: 0 }, p = aiPlace(g, e); if (!p) return false;
+      pay(g, d.cost, 1, 1); const b = addBuilding(g, 1, k, p[0], p[1], false); if (k === 'miner') { b.mode = mode; b.ot = mode ? OR : ST; } return true;
+    };
+    const prods = mine.filter(b => BT[b.k].prod != null).length;
+    if (cnt('store') * 3 + 3 < prods && cnt('store') < 5) { if (build('store', 0)) return; }
+    // the resources it is short of, the scarcest first; the first one it can do something about gets a producer (or a miner switched over)
+    const order = [0, 1, 2, 3].filter(i => rs[i] < GROW_TARGET[i]).sort((x, y) => rs[x] / GROW_TARGET[x] - rs[y] / GROW_TARGET[y] || x - y);
+    for (const w of order) {
+      if (w === TM) { if (cnt('timber') < lim(3, 80, 12) && build('timber', 0)) return; }
+      else if (w === FD) { if (cnt('hunter') < lim(2, 180, 5) && build('hunter', 0)) return; }
+      else {
+        const want = w === OR ? 1 : 0, from = want ? stoneM : oreM;
+        if (rs[want ? ST : OR] > 100 && from.length >= 2) { const m = from.find(b => b.done && b.out === 0 && countNear(g, b.cx, b.cy, BT.miner.rad, (gg, i) => gg.ter[i] === (want ? ORE : ROCK)) >= 2); if (m) { m.mode = want; m.ot = want ? OR : ST; return; } }
+        if (miners.length < lim(3, 90, 12) && build('miner', want)) return;
+      }
+    }
+    if (rs[0] + rs[1] + rs[2] + rs[3] > 350) {
+      if (cnt('archery') < 4 && secs > 400) { if (build('archery', 0)) return; }
+      if (cnt('barracks') < 3 && secs > 600 && rs[3] > 60) { if (build('barracks', 0)) return; }
+    }
+  }
   function aiTick(g) {
     const ai = g.ai, tick = g.tick, rs = g.rs[1];
     if (g.tcs[1].dead) return;
@@ -948,13 +980,14 @@
         break;
       }
     }
+    if (tick % 60 === 0) { let dueNow = false; for (const e of ai.slots) if (!e.id && tick >= e.at && tick - e.at <= 120 * TPS && !(e.k === 'tower' && e.dir >= 2)) { dueNow = true; break; } if (!dueNow) aiGrow(g); }          // beyond the fixed plan: grow where it is short
     // due: a building the plan wants now and the AI cannot pay yet, so it does not spend its money on soldiers
     let due = false; for (const e of ai.slots) if (!e.id && tick >= e.at && tick - e.at <= 120 * TPS && !(e.k === 'tower' && e.dir >= 2)) { due = true; break; }
     // upgrades: now and then the least upgraded building of a kind gets its next level
     if (tick >= ai.nextUp && !due) {
       const order = ['timber', 'miner', 'hunter', 'barracks', 'archery', 'store', 'tower', 'tc'], cap = Math.min(MAXLV, 1 + Math.floor(tick / TPS / 150));
-      let pick = null;
-      for (const k of order) { for (const b of g.bl) if (!b.dead && b.o === 1 && b.done && b.k === k && b.lv < cap && (!pick || b.lv < pick.lv)) pick = b; if (pick) break; }
+      let pick = null, ps = 1e9;          // the kind that is furthest behind (lowest average level, the order only breaks ties), then its lowest building. It used to be the first kind that had any building below the cap, so only timber camps were ever upgraded
+      order.forEach((k, ki) => { let n = 0, sum = 0, low = null; for (const b of g.bl) if (!b.dead && b.o === 1 && b.done && b.k === k) { n++; sum += b.lv; if (b.lv < cap && (!low || b.lv < low.lv)) low = b; } if (low && sum / n + ki * 0.01 < ps) { ps = sum / n + ki * 0.01; pick = low; } });
       if (pick) { const c = upCost(pick); if (canAfford(g, c, 1)) { pay(g, c, 1, 1); pick.lv++; ai.nextUp = tick + Math.floor(75 * TPS / g.dm); } }
       else ai.nextUp = tick + 30 * TPS;
     }
@@ -1026,9 +1059,10 @@
   }
   function launchWave(g) {
     const ai = g.ai, n = ai.n + 1, dm = g.dm;
-    const sz = Math.floor((3 + 2 * n) * dm * (ai.strong ? 1.9 : 1));
+    let sz = Math.floor((3 + 2 * n) * dm * (ai.strong ? 1.9 : 1));
     const pool = [];
     for (const u of g.un) if (u.o === 1 && !UT[u.k].civ && !u.raid && !u.df && u.hp > 0) pool.push(u);
+    if (n >= 4) { let pf = 0; for (const u of pool) pf += figs(u); sz = Math.max(sz, Math.floor(pf * WAVE_SHARE)); }       // from wave 4 on it sends most of the army it has at home, not only a fixed number
     pool.sort((a, b) => (b.k === 'k') - (a.k === 'k') || a.id - b.id);
     if (!pool.length && g.tick < ai.nextWave + 120 * TPS) return;     // no squad ready yet: the wave waits for the first one
     const send = []; let sent = 0;                                     // wave sizes are in soldiers; squads go until the size is (nearly) reached
