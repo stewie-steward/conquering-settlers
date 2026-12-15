@@ -206,8 +206,7 @@
 
   // ---------- leaderboard ----------
   let board = []; const BOARD_MAX = 20;
-  try { const raw = JSON.parse(localStorage.getItem('settlers-board') || '[]'); board = Array.isArray(raw) ? raw.filter(r => r && typeof r.score === 'number' && typeof r.id === 'number') : [];
-    for (const r of board) if (r.code && r.code.indexOf(S.CODE + '.') !== 0) r.code = null; } catch (e) { board = []; }
+  try { const raw = JSON.parse(localStorage.getItem('settlers-board') || '[]'); board = Array.isArray(raw) ? raw.filter(r => r && typeof r.score === 'number' && typeof r.id === 'number') : [];  } catch (e) { board = []; }
   const trimBoard = () => { if (board.length > BOARD_MAX) board = board.sort((a, b) => b.score - a.score).slice(0, BOARD_MAX); };
   trimBoard();
   const saveBoard = () => { try { localStorage.setItem('settlers-board', JSON.stringify(board)); } catch (e) {} };
@@ -231,7 +230,7 @@
     top.forEach((r, i) => {
       const rk = S.rankOf(i + 1), d = document.createElement('div'); d.className = 'r' + (r.id === meId ? ' me' : '');
       d.innerHTML = '<span>' + (i + 1) + '.</span><span><span class="nm">' + esc(r.name || 'Settler') + '</span><span class="rk">' + '★'.repeat(rk.stars) + ' ' + rk.name + '</span></span><b>' + r.score + '</b>' +
-        (r.code ? '<button class="pl" aria-label="Watch replay">▶</button>' : '<span></span>') +
+        (r.code && r.code.indexOf(S.CODE + '.') === 0 ? '<button class="pl" aria-label="Watch replay">▶</button>' : '<span></span>') +
         (r.code ? '<button class="cp" aria-label="Copy replay code">' + COPY_ICON + '</button>' : '') +
         '<span class="dt">' + (r.won ? 'WON ' : 'lost ') + fmt(r.t) + ', ' + r.kills + ' kills, ' + (r.bk || 0) + ' bldgs, ' + (r.diff || 'normal') + ', ' + (r.size || 'normal') + '</span>';
       const pl = d.querySelector('.pl'); if (pl) pl.onclick = () => startReplay(r.code);
