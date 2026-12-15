@@ -644,5 +644,18 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   // the same replay of a game gives the same result with the changed walking rules
   { const mk = () => { const g = S.newGame({ seed: 9, size: 'small' }); rich(g); g.ai.nextWave = 1e9; build(g, 'timber'); build(g, 'barracks'); build(g, 'tower'); run(g, 120); return S.hash(g); }; ok(mk() === mk(), 'deterministic'); }
 }
+  // replay codes (issue #38, round 8): a move beside the map used to log a negative coordinate and the code was "invalid"
+  {
+    const g = S.newGame({ seed: 3, size: 'small' }), P = g.tcs[0], u = S.addUnit(g, 0, 's', Math.floor(P.cx) + 4, Math.floor(P.cy) + 4); run(g, 1);
+    ok(!S.act(g, { a: 'n', ids: [u.id], x: -3, y: 500 }), 'a move to a point beside the map is accepted');
+    const mv = g.moves[g.moves.length - 1][1]; ok(mv.x === 0 && mv.y === g.N - 1, 'it is logged clamped to the map (' + mv.x + ',' + mv.y + ')');
+    const c = S.encodeReplay(g, 'Neg'); ok(S.decodeReplay(c) !== null, 'the code of a game with such a move is readable');
+    ok(S.decodeReplay('CS7.3.Neg.u.normal.small.1:n-3,5,7') !== null, 'codes recorded with a negative coordinate (rules 7 before the fix) are readable too');
+    const mess = '  "' + c.slice(0, 20) + '\n' + c.slice(20) + '".  ';
+    ok(S.decodeReplay(mess) !== null && S.decodeReplay('Code: ' + c) !== null, 'quotes, line breaks, spaces and a leading word are ignored');
+    ok(/older or newer/.test(S.decodeReplayWhy('CS6.1.A.1.normal.normal.').err), 'a code of another rules version says so');
+    ok(/cut off/.test(S.decodeReplayWhy('CS7.1.A.1.normal.normal.1:bt3,4_2:m5,1').err), 'a code cut off in the middle of a move says so');
+    ok(S.decodeReplayWhy('hello').err && S.decodeReplayWhy('').err, 'nonsense gives a message');
+  }
 console.log(fail ? ('\n' + fail + ' FAILED, ' + pass + ' passed') : ('\nall ' + pass + ' checks passed'));
 process.exit(fail ? 1 : 0);

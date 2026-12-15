@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const TPS = 30, DT = 1 / TPS;
-  const VERSION = 'rules 7';
+  const VERSION = 'rules 7', CODE = 'CS7';              // replay codes of this rules version start with CODE
   const SIZES = { small: 72, normal: 96, large: 128 };
   const DIFFICULTY = { easy: 0.75, normal: 1, hard: 1.3 };
   const TM = 0, FD = 1, ST = 2, OR = 3;                 // resource indices: timber, food, stone, ore
@@ -543,7 +543,11 @@
     }
     return 'type';
   }
-  function act(g, a) { const e = apply(g, a); if (!e) g.moves.push([g.tick, a]); return e; }
+  // coordinates of a move / rally order are clamped to the map and made whole numbers before they are logged: a tap beside the map (zoomed out) used to log e.g. x = -3, which the replay code could not hold ("invalid code")
+  function act(g, a) {
+    if ((a.a === 'm' || a.a === 'n' || a.a === 'y') && typeof a.x === 'number' && typeof a.y === 'number' && isFinite(a.x) && isFinite(a.y)) { const c = v => Math.max(0, Math.min(g.N - 1, v | 0)); a = Object.assign({}, a, { x: c(a.x), y: c(a.y) }); }
+    const e = apply(g, a); if (!e) g.moves.push([g.tick, a]); return e;
+  }
   // a block of squads walks to (x, y): rows face the direction of travel, every squad takes the place that keeps the order it has now, so squads do not cross each other
   function moveGroup(g, ids, x, y, raid) {
     const us = []; for (const id of ids) { const u = g.ent.get(id); if (u && u.hp > 0) us.push(u); }
@@ -1158,28 +1162,42 @@
         default: return T + a.a + t36(a.id);
       }
     });
-    return 'CS7.' + g.seed.toString(36) + '.' + name + '.' + g.tick.toString(36) + '.' + g.difficulty + '.' + g.size + '.' + mv.join('_');
+    return CODE + '.' + g.seed.toString(36) + '.' + name + '.' + g.tick.toString(36) + '.' + g.difficulty + '.' + g.size + '.' + mv.join('_');
   }
-  function decodeReplay(code) {
-    const p = String(code || '').trim().split('.');
-    if (p.length !== 7 || p[0] !== 'CS7') return null;
+  // decodeReplayWhy(code) -> { rp } or { err }; decodeReplay(code) -> rp or null. The text is cleaned first (spaces, line breaks, quotes and back ticks from a chat or an issue are dropped).
+  function decodeReplayWhy(code) {
+    let txt = String(code == null ? '' : code).replace(/[\s"'`\u200b-\u200d\ufeff\u2018\u2019\u201c\u201d]/g, '');
+    const at = txt.search(/CS\d+\./); if (at > 0) txt = txt.slice(at);
+    txt = txt.replace(/[,;:)\]]+$/, '');
+    if (!txt) return { err: 'Paste a replay code first.' };
+    const p = txt.split('.'); if (p.length === 8 && p[7] === '' && p[6]) p.pop();          // a full stop after the code
+    const m0 = /^CS(\d+)$/.exec(p[0]);
+    if (!m0) return { err: 'This does not look like a replay code (it starts with CS' + VERSION.replace(/\D+/g, '') + '.).' };
+    if (m0[0] !== CODE) return { err: 'This code was recorded with an older or newer version of the game (' + m0[0] + ', this one plays ' + CODE + '). Replays only run in the version they were recorded in.' };
+    if (p.length !== 7) return { err: 'The code is incomplete or has a stray dot: it has ' + p.length + ' parts, it needs 7 (CS7.seed.name.end.difficulty.size.moves). Copy it again with the Copy code button.' };
     const seed = parseInt(p[1], 36), end = parseInt(p[3], 36);
-    if (!isFinite(seed) || !isFinite(end) || !DIFFICULTY[p[4]] || !SIZES[p[5]] || !/^[A-Za-z0-9]{1,12}$/.test(p[2])) return null;
-    const ev = [], P = v => parseInt(v, 36);
-    if (p[6]) for (const tok of p[6].split('_')) {
-      let m;
-      if ((m = /^([0-9a-z]+):b([a-z])([0-9a-z]+),([0-9a-z]+)(,1)?$/.exec(tok))) { if (!CK[m[2]]) return null; const be = { a: 'b', k: CK[m[2]], x: P(m[3]), y: P(m[4]) }; if (m[5]) { if (be.k !== 'miner') return null; be.m = 1; } ev.push([P(m[1]), be]); }
-      else if ((m = /^([0-9a-z]+):m([0-9a-z]+),([0-9a-z]+),([0-9a-z]+)$/.exec(tok))) ev.push([P(m[1]), { a: 'm', s: P(m[2]), x: P(m[3]), y: P(m[4]) }]);
-      else if ((m = /^([0-9a-z]+):y([0-9a-z]+),([0-9a-z]+),([0-9a-z]+)$/.exec(tok))) ev.push([P(m[1]), { a: 'y', id: P(m[2]), x: P(m[3]), y: P(m[4]) }]);
-      else if ((m = /^([0-9a-z]+):g([0-9a-z]+),([0-9a-z]+)$/.exec(tok))) ev.push([P(m[1]), { a: 'g', s: P(m[2]), id: P(m[3]) }]);
-      else if ((m = /^([0-9a-z]+):c([0-9a-z]+)$/.exec(tok))) ev.push([P(m[1]), { a: 'c', s: P(m[2]) }]);
-      else if ((m = /^([0-9a-z]+):n([0-9a-z]+),([0-9a-z]+),([0-9a-z,]+)$/.exec(tok))) ev.push([P(m[1]), { a: 'n', x: P(m[2]), y: P(m[3]), ids: m[4].split(',').map(P) }]);
-      else if ((m = /^([0-9a-z]+):r([0-9a-z]+),([01])$/.exec(tok))) ev.push([P(m[1]), { a: 'r', id: P(m[2]), w: +m[3] }]);
-      else if ((m = /^([0-9a-z]+):([doteuxz])([0-9a-z]+)$/.exec(tok))) ev.push([P(m[1]), { a: m[2], id: P(m[3]) }]);
-      else return null;
+    if (!isFinite(seed) || !isFinite(end)) return { err: 'The seed or the end time in the code is not readable.' };
+    if (!DIFFICULTY[p[4]]) return { err: 'Unknown difficulty "' + p[4] + '" in the code.' };
+    if (!SIZES[p[5]]) return { err: 'Unknown map size "' + p[5] + '" in the code.' };
+    if (!/^[A-Za-z0-9]{1,12}$/.test(p[2])) return { err: 'The name in the code is not valid.' };
+    const ev = [], P = v => parseInt(v, 36), B = '[0-9a-z]+', I = '(-?[0-9a-z]+)';
+    const toks = p[6] ? p[6].split('_') : [];
+    for (let i = 0; i < toks.length; i++) {
+      const tok = toks[i]; let m;
+      if ((m = new RegExp('^(' + B + '):b([a-z])' + I + ',' + I + '(,1)?$').exec(tok))) { if (!CK[m[2]]) return { err: bad(i, tok) }; const be = { a: 'b', k: CK[m[2]], x: P(m[3]), y: P(m[4]) }; if (m[5]) { if (be.k !== 'miner') return { err: bad(i, tok) }; be.m = 1; } ev.push([P(m[1]), be]); }
+      else if ((m = new RegExp('^(' + B + '):m(' + B + '),' + I + ',' + I + '$').exec(tok))) ev.push([P(m[1]), { a: 'm', s: P(m[2]), x: P(m[3]), y: P(m[4]) }]);
+      else if ((m = new RegExp('^(' + B + '):y(' + B + '),' + I + ',' + I + '$').exec(tok))) ev.push([P(m[1]), { a: 'y', id: P(m[2]), x: P(m[3]), y: P(m[4]) }]);
+      else if ((m = new RegExp('^(' + B + '):g(' + B + '),(' + B + ')$').exec(tok))) ev.push([P(m[1]), { a: 'g', s: P(m[2]), id: P(m[3]) }]);
+      else if ((m = new RegExp('^(' + B + '):c(' + B + ')$').exec(tok))) ev.push([P(m[1]), { a: 'c', s: P(m[2]) }]);
+      else if ((m = new RegExp('^(' + B + '):n' + I + ',' + I + ',([0-9a-z,]+)$').exec(tok))) ev.push([P(m[1]), { a: 'n', x: P(m[2]), y: P(m[3]), ids: m[4].split(',').map(P) }]);
+      else if ((m = new RegExp('^(' + B + '):r(' + B + '),([01])$').exec(tok))) ev.push([P(m[1]), { a: 'r', id: P(m[2]), w: +m[3] }]);
+      else if ((m = new RegExp('^(' + B + '):([doteuxz])(' + B + ')$').exec(tok))) ev.push([P(m[1]), { a: m[2], id: P(m[3]) }]);
+      else return { err: bad(i, tok) };
     }
-    return { seed, end, name: p[2], difficulty: p[4], size: p[5], events: ev };
+    function bad(i, tok) { return 'Move ' + (i + 1) + ' of ' + toks.length + ' ("' + tok.slice(0, 24) + '") is not readable' + (i === toks.length - 1 ? ' - the code may have been cut off at the end, copy it again.' : '.'); }
+    return { rp: { seed, end, name: p[2], difficulty: p[4], size: p[5], events: ev } };
   }
+  function decodeReplay(code) { const r = decodeReplayWhy(code); return r.rp || null; }
   function newReplay(rp) { return { rp, g: newGame({ seed: rp.seed, difficulty: rp.difficulty, size: rp.size }), next: 0 }; }
   function replayTick(r) {
     const g = r.g, ev = r.rp.events;
@@ -1201,7 +1219,7 @@
   const unitsOf = (g, o) => g.un.filter(u => u.o === o && !UT[u.k].civ);
 
   const api = { VERSION, TPS, DT, SIZES, DIFFICULTY, RNAME, GSIZE, figs, GRASS, WATER, ROCK, ORE, TREE, SAP, TREE_WOOD, SCORE, BT, BORDER, UT, START_RES,
-    newGame, tick, act, apply, placeError, resNear, canAfford, moveGroup, scoreParts, score, secs, encodeReplay, decodeReplay, newReplay, replayTick, hash, rankOf, RANKS,
+    newGame, tick, act, apply, placeError, resNear, canAfford, moveGroup, scoreParts, score, secs, encodeReplay, decodeReplay, decodeReplayWhy, CODE, newReplay, replayTick, hash, rankOf, RANKS,
     mulberry32, rectDist, unitsOf, rallyOf, astar, nearestFree, addBuilding, addUnit, connected, nearestEnemyBuilding, setBlk,
     MAXLV, WOOD_MIN, RESEARCH, rsCost, RS_DMG, RS_ARM, track, woodMap, isWood, upCost, repairCost, unitTicks, squadTicks, squadCost, slotIds, squadIds, bmult, lvMul, setSlot, reachOf, walkReach, walkMap, carryCap };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Sim = api;
