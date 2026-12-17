@@ -657,5 +657,14 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
     ok(/cut off/.test(S.decodeReplayWhy('CS7.1.A.1.normal.normal.1:bt3,4_2:m5,1').err), 'a code cut off in the middle of a move says so');
     ok(S.decodeReplayWhy('hello').err && S.decodeReplayWhy('').err, 'nonsense gives a message');
   }
+  // replay load: the codes of the other two games are named, with a link
+  {
+    const A = 'SC6.1.Ann.0.normal.', C = 'CS1.1.2n.Cy.0.l.normal.', mine = S.encodeReplay(S.newGame({ seed: 4 }), 'Ann');
+    const ra = S.decodeReplayWhy(A), rc = S.decodeReplayWhy(C);
+    ok(/Storm Castle/.test(ra.err) && /^https:/.test(ra.href), 'a Storm Castle code is named: ' + ra.err);
+    ok(/Col Strat/.test(rc.err) && /^https:/.test(rc.href), 'a Col Strat code (also starts with CS1) is named: ' + rc.err);
+    ok(S.decodeReplayWhy('Code: "' + mine + '".').rp, 'own code with a leading word, quotes and a full stop');
+    ok(/characters pasted/.test(S.decodeReplayWhy('hello').err), 'nonsense says how much was pasted');
+  }
 console.log(fail ? ('\n' + fail + ' FAILED, ' + pass + ' passed') : ('\nall ' + pass + ' checks passed'));
 process.exit(fail ? 1 : 0);
