@@ -51,15 +51,16 @@ The enemy builds a small village (camps, hunter, miner, barracks, archery, more 
 
 **You win** by destroying the enemy town center (2500 HP). **You lose** if yours is destroyed.
 
-## Settings (gear button)
-- **Difficulty**: Easy / Normal / Hard = enemy work speed and wave size x0.75 / x1 / x1.3 (Easy waves start later, Hard earlier). Your score is multiplied by the same number.
-- **Map size**: Small 72, Normal 96, Large 128 tiles wide.
-- **Name** for the leaderboard and replay codes (letters and digits).
-- **Replay**: paste a replay code to watch a game. **Restart now** starts a fresh game. **Device info** helps with bug reports.
-The settings, the leaderboard and a hidden tab pause the game.
+## Settings
+- **Game**: leaderboard **name** (letters and digits), **difficulty** (Easy / Normal / Hard = enemy work speed and wave size x0.75 / x1 / x1.3; Easy waves start later, Hard earlier; your score is multiplied by the same number) and **map size** (Small 72, Normal 96, Large 128 tiles wide). Both apply to the next game.
+- **Replay**: paste a replay code, check it and watch the game.
+The menu, the leaderboard and a hidden tab pause the game.
+
+## Main menu
+The game opens on the main menu: **Play** (new singleplayer game), **Continue** (the running game, or the game saved on this device after you closed the app), **Join** and **Host** (multiplayer, greyed out for now), **Leaderboard**, **Settings** and **Quit** (back to the hub when played from there; otherwise it closes the tab where the browser allows it and shows a goodbye screen when not). The menu button in the game opens it again and pauses the game. Settings has five tabs (Game, Replay, General, Audio, Video); changes are applied with **Save**, **Reset** restores the defaults, the back arrow discards. Audio is greyed out until the game has sound. Video has **Show FPS** and **Battery saver** (draws at most 30 frames per second and at lower pixel density; the game rules are not affected). Settings > General: **Restart game** reloads the app, **Device info** helps with bug reports, **Delete save data** removes this game's data from the device after a confirmation.
 
 ## Score and leaderboard
-Score = 1 per second + 5 per enemy killed + 25 per enemy building destroyed, and for a win 1500 + 2 per second under 40 minutes; all times the difficulty. Every finished game goes on the leaderboard (trophy button, best 20, kept in `localStorage` on the device; Safari and the home-screen app each have their own board). Ranks: 1st Emperor, 2nd and 3rd Duke, the rest Settler.
+Score = 1 per second + 5 per enemy killed + 25 per enemy building destroyed, and for a win 1500 + 2 per second under 40 minutes; all times the difficulty. Every finished game goes on the leaderboard (main menu, best 20, kept in `localStorage` on the device; Safari and the home-screen app each have their own board). Ranks: 1st Emperor, 2nd and 3rd Duke, the rest Settler.
 
 ## Replays
 Every game is reproducible from its **replay code** (`CS7.<seed>.<name>.<end tick>.<difficulty>.<size>.<moves>`) shown on the end screen and in the leaderboard (copy button, play button). The replay player has 1x / 2x / 4x and pause; scroll and zoom work in it too. Codes only work with the same rules version: a balance change makes old codes invalid.
