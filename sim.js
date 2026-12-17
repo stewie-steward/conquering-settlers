@@ -893,7 +893,7 @@
     const E = g.tcs[1], dm = g.dm;
     const first = dm < 1 ? 330 : dm > 1 ? 230 : 270;
     const rc = [Math.round(E.cx - 8), Math.round(E.cy + 8)];
-    g.ai = { slots: AI_PLAN.map(p => ({ k: p[0], at: p[1] * TPS, mode: p[2] | 0, dir: p[3] | 0, id: 0, fail: 0 })), nextWave: first * TPS, nextUp: 260 * TPS, nextRes: 0, n: 0, strong: false, heavy: 0, rally: rc, nextDef: 0 };
+    g.ai = { slots: AI_PLAN.map(p => ({ k: p[0], at: p[1] * TPS, mode: p[2] | 0, dir: p[3] | 0, id: 0, fail: 0 })), nextWave: first * TPS, nextUp: 260 * TPS, nextRes: 0, n: 0, strong: false, heavy: 0, rally: rc, nextDef: 0, ratio: 1 };
   }
   function reachOf(g, o, cx, cy, margin) {       // is a finished storage of o close enough to collect from a building at (cx, cy)? (straight line; the AI uses walkReach, the walking distance)
     for (const b of g.bl) { if (b.dead || b.o !== o || !b.done || !BT[b.k].store) continue; const dx = b.cx - cx, dy = b.cy - cy, R = BT[b.k].R - margin; if (dx * dx + dy * dy <= R * R) return true; }
@@ -991,11 +991,18 @@
       if (pick) { const c = upCost(pick); if (canAfford(g, c, 1)) { pay(g, c, 1, 1); pick.lv++; ai.nextUp = tick + Math.floor(75 * TPS / g.dm); } }
       else ai.nextUp = tick + 30 * TPS;
     }
+    // repair: a damaged building is repaired at the price you would pay (80% of its cost in proportion to the missing hit points), towers and the town center first, not while it is being hit
+    if (tick % 90 === 0 && !due) {
+      let pick = null, ps = 1e9;
+      for (const b of g.bl) { if (b.dead || b.o !== 1 || !b.done || b.hp >= b.mhp * 0.7 || tick - b.ht < 150) continue; const sc = (b.k === 'tower' || b.k === 'tc' ? 0 : 1e6) + b.hp / b.mhp; if (sc < ps) { ps = sc; pick = b; } }
+      if (pick) { const c = repairCost(pick); if (canAfford(g, c, 1)) { pay(g, c, 1, 1); pick.hp = pick.mhp; } }
+    }
     // armory research: one level now and then, the level cap grows with time (the AI starts later than a careful player)
     if (tick >= ai.nextRes && !due && tick % 30 === 0) {
       let arm = false; for (const b of g.bl) if (!b.dead && b.o === 1 && b.done && BT[b.k].research) { arm = true; break; }
       if (arm) {
-        const cap = Math.min(MAXLV, Math.floor((tick / TPS - 420) / 150)), w = g.rl[1][0] <= g.rl[1][1] ? 0 : 1;
+        let fs = 0, fa = 0; for (const u of g.un) if (u.o === 1 && u.hp > 0 && !UT[u.k].civ) { if (track(u.k)) fa += figs(u); else fs += figs(u); }
+        const cap = Math.min(MAXLV, Math.floor((tick / TPS - 420) / 150)), w = fs > 2 * fa ? 0 : fa > 2 * fs ? 1 : (g.rl[1][0] <= g.rl[1][1] ? 0 : 1);          // the track of the bigger part of its army first, else the lower one
         if (g.rl[1][w] < cap) { const c = rsCost(w, g.rl[1][w] + 1); if (canAfford(g, c, 1)) { pay(g, c, 1, 1); g.rl[1][w]++; ai.nextRes = tick + Math.floor(60 * TPS / g.dm); } }
       }
     }
@@ -1010,10 +1017,11 @@
       let gar = 0, q = 0; for (const u of g.un) if (u.o === 1 && !UT[u.k].civ && !u.raid && u.hp > 0) gar += figs(u);       // the AI counts soldiers (figures), as before; its own army cap stays
       for (const x of g.bl) if (!x.dead && x.o === 1) q += x.todo * GSIZE;
       if (due && gar >= 3) continue;                    // save up for a building that is due
-      const cap = Math.max(26 + 3 * ai.n, ai.strong ? Math.floor((3 + 2 * (ai.n + 1)) * g.dm * 1.9) + 4 : 0);
+      const cap = Math.max(26 + 3 * ai.n + (rs[0] + rs[1] + rs[2] + rs[3] > 400 ? 12 : 0), ai.strong ? Math.floor((3 + 2 * (ai.n + 1)) * g.dm * 1.9) + 4 : 0);
       if (gar + q >= cap) continue;
       let k = d.train;
       if (ai.strong && b.k === 'barracks' && ai.heavy < Math.ceil((5 + ai.n) / GSIZE)) k = 'k';
+      else if (b.k === 'barracks' && rs[3] >= 90 && rs[1] >= 90) k = 'k';          // ore it cannot use otherwise goes into knights
       const c = squadCost(k); if (!canAfford(g, c, 1)) continue;
       pay(g, c, 1, 1); b.todo = 1; b.kq = k; b.q = b.qt = squadTicks(b, k); if (k === 'k') ai.heavy++;
     }
@@ -1032,7 +1040,7 @@
       }
     }
     // waves
-    if (tick >= ai.nextWave) launchWave(g);
+    if (tick >= ai.nextWave - (ai.n >= 3 ? 30 * TPS : 0) && (tick % 15 === 0 || tick >= ai.nextWave) && waveReady(g)) launchWave(g);
   }
   const FLANK_CHANCE = 0.35, TOWER_AVOID = 11;       // avoid radius around a tower's center: its range 7.5, the 7 tiles within which raiders attack a building they pass, and the spread of a marching group
   // route of a flank wave: A* with every tile within TOWER_AVOID of one of your towers closed. Returns { target, wps } or null (no towers, or no way around them)
@@ -1057,12 +1065,33 @@
     }
     return null;
   }
+  // ---- the enemy's judgement of strength (what is on the map is visible to both sides: there is no fog, nothing is looked up that you could not see) ----
+  const POWER = { s: 1, a: 0.85, k: 2.3 };             // fighting value of one figure of a squad
+  function armyPower(g, o, homeOnly) {                 // soldiers of side o, in figures, weighted, with the armory levels counted in (+16% per level of either track)
+    let sum = 0;
+    for (const u of g.un) { if (u.o !== o || u.hp <= 0 || UT[u.k].civ || (homeOnly && (u.raid || u.df))) continue; sum += figs(u) * POWER[u.k] * (1 + 0.16 * g.rl[o][track(u.k)]); }
+    return sum;
+  }
+  function defencePower(g) {                           // what a wave meets at your place: your soldiers, your towers (about 8 each, they shoot far) and your town center
+    let n = 0; for (const b of g.bl) if (!b.dead && b.o === 0 && b.done && b.k === 'tower') n++;
+    return armyPower(g, 0) + 8 * n * (1 + 0.1 * (g.tcs[0].lv - 1)) + 10;
+  }
+  // Is it a good time to send a wave? Waves 1-3 go on the timer as before. From wave 4 on the enemy checks what it would meet: with less than 90% of your defence it waits (up to a minute, it keeps building),
+  // and with more than 180% it does not wait for the timer's last half minute. Returns true when the wave should leave now.
+  const WAVE_WAIT = 60 * TPS, WAVE_MIN = 0.9, WAVE_EARLY = 1.8;
+  function waveReady(g) {
+    const ai = g.ai, n = ai.n + 1; if (n < 4 || ai.force) return true;
+    const late = g.tick - ai.nextWave, pa = armyPower(g, 1, true), pd = defencePower(g);
+    ai.ratio = pa / pd;
+    if (late >= 0) return pa >= WAVE_MIN * pd || late >= WAVE_WAIT;
+    return late >= -30 * TPS && pa >= WAVE_EARLY * pd;
+  }
   function launchWave(g) {
     const ai = g.ai, n = ai.n + 1, dm = g.dm;
     let sz = Math.floor((3 + 2 * n) * dm * (ai.strong ? 1.9 : 1));
     const pool = [];
     for (const u of g.un) if (u.o === 1 && !UT[u.k].civ && !u.raid && !u.df && u.hp > 0) pool.push(u);
-    if (n >= 4) { let pf = 0; for (const u of pool) pf += figs(u); sz = Math.max(sz, Math.floor(pf * WAVE_SHARE)); }       // from wave 4 on it sends most of the army it has at home, not only a fixed number
+    if (n >= 4) { let pf = 0; for (const u of pool) pf += figs(u); sz = Math.max(sz, Math.floor(pf * (ai.ratio > 1.3 ? 0.9 : WAVE_SHARE))); }       // from wave 4 on it sends most of the army it has at home, not only a fixed number
     pool.sort((a, b) => (b.k === 'k') - (a.k === 'k') || a.id - b.id);
     if (!pool.length && g.tick < ai.nextWave + 120 * TPS) return;     // no squad ready yet: the wave waits for the first one
     const send = []; let sent = 0;                                     // wave sizes are in soldiers; squads go until the size is (nearly) reached
@@ -1253,7 +1282,7 @@
   const unitsOf = (g, o) => g.un.filter(u => u.o === o && !UT[u.k].civ);
 
   const api = { VERSION, TPS, DT, SIZES, DIFFICULTY, RNAME, GSIZE, figs, GRASS, WATER, ROCK, ORE, TREE, SAP, TREE_WOOD, SCORE, BT, BORDER, UT, START_RES,
-    newGame, tick, act, apply, placeError, resNear, canAfford, moveGroup, scoreParts, score, secs, encodeReplay, decodeReplay, decodeReplayWhy, CODE, newReplay, replayTick, hash, rankOf, RANKS,
+    newGame, tick, act, apply, placeError, resNear, canAfford, moveGroup, scoreParts, score, secs, waveReady, armyPower, defencePower, encodeReplay, decodeReplay, decodeReplayWhy, CODE, newReplay, replayTick, hash, rankOf, RANKS,
     mulberry32, rectDist, unitsOf, rallyOf, astar, nearestFree, addBuilding, addUnit, connected, nearestEnemyBuilding, setBlk,
     MAXLV, WOOD_MIN, RESEARCH, rsCost, RS_DMG, RS_ARM, track, woodMap, isWood, upCost, repairCost, unitTicks, squadTicks, squadCost, slotIds, squadIds, bmult, lvMul, setSlot, reachOf, walkReach, walkMap, carryCap };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Sim = api;

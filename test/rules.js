@@ -423,7 +423,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
         for (const u of g.un) if (u.o === 1 && !S.UT[u.k].civ) u.hp = 0;
         S.tick(g);
         for (let i = 0; i < 6; i++) { const u = S.addUnit(g, 1, 's', E.cx - 2 + i, E.cy + E.h / 2 + 3); u.hx = u.x; u.hy = u.y; }
-        g.ai.nextWave = g.tick + 1; const nw = g.waveLog.length; S.tick(g); S.tick(g);
+        g.ai.nextWave = g.tick + 1; g.ai.force = 1; const nw = g.waveLog.length; S.tick(g); S.tick(g);
         if (g.waveLog.length === nw) continue;
         const wv = g.waveLog[g.waveLog.length - 1], raiders = g.un.filter(u => u.o === 1 && u.raid && u.hp > 0);
         waveN++; if (wv.flank) flankN++; else direct++;
@@ -444,7 +444,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
     // towers all around the town center: no way around, so the wave goes direct
     const g = S.newGame({ seed: 11 }); rich(g); const P = g.tcs[0]; P.hp = P.mhp = 1e9; let nt = 0;
     for (const [ox, oy] of [[-7, 0], [7, 0], [0, -7], [0, 7], [-7, -7], [7, 7], [-7, 7], [7, -7]]) { const p = spot(g, 'tower', 0, [P.cx + ox, P.cy + oy]); if (p) { S.addBuilding(g, 0, 'tower', p[0], p[1], true); nt++; } }
-    let fl = 0, wn = 0; for (let w = 0; w < 8; w++) { for (const u of g.un) if (u.o === 1 && !S.UT[u.k].civ) u.hp = 0; S.tick(g); for (let i = 0; i < 6; i++) S.addUnit(g, 1, 's', g.tcs[1].cx - 2 + i, g.tcs[1].cy + 4); g.ai.nextWave = g.tick + 1; const nw = g.waveLog.length; S.tick(g); S.tick(g); if (g.waveLog.length > nw) { wn++; if (g.waveLog[g.waveLog.length - 1].flank) fl++; } }
+    let fl = 0, wn = 0; for (let w = 0; w < 8; w++) { for (const u of g.un) if (u.o === 1 && !S.UT[u.k].civ) u.hp = 0; S.tick(g); for (let i = 0; i < 6; i++) S.addUnit(g, 1, 's', g.tcs[1].cx - 2 + i, g.tcs[1].cy + 4); g.ai.nextWave = g.tick + 1; g.ai.force = 1; const nw = g.waveLog.length; S.tick(g); S.tick(g); if (g.waveLog.length > nw) { wn++; if (g.waveLog[g.waveLog.length - 1].flank) fl++; } }
     ok(nt >= 6 && wn >= 6 && fl === 0, 'a town center ringed by towers cannot be flanked: every wave goes direct (' + nt + ' towers, ' + wn + ' waves, ' + fl + ' flanks)');
   }
   // auto recruiting
@@ -558,7 +558,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   }
   ok(okDef >= 1, 'defenders walk to a soldier that attacks a guard tower');
   { const g = S.newGame({ seed: 5 }); g.ai.nextWave = 1e9; run(g, 600); ok(g.un.every(u => !u.df), 'no defenders before the first wave has left'); }
-  { const g = S.newGame({ seed: 5 }); g.rs[1] = [9999, 9999, 9999, 9999]; g.ai.nextWave = 1e9; g.ai.n = 2; run(g, 900); ok(g.un.filter(u => u.o === 1 && u.df && u.hp > 0).length === 2, 'exactly two defender squads'); g.ai.nextWave = g.tick + 1; run(g, 3); ok(g.un.filter(u => u.o === 1 && u.raid).every(u => !u.df), 'defenders are not sent on waves'); }
+  { const g = S.newGame({ seed: 5 }); g.rs[1] = [9999, 9999, 9999, 9999]; g.ai.nextWave = 1e9; g.ai.n = 2; run(g, 900); ok(g.un.filter(u => u.o === 1 && u.df && u.hp > 0).length === 2, 'exactly two defender squads'); g.ai.nextWave = g.tick + 1; g.ai.force = 1; run(g, 3); ok(g.un.filter(u => u.o === 1 && u.raid).every(u => !u.df), 'defenders are not sent on waves'); }
 }
 
 // round 7: tall towers, a wide ring of guard towers, carriers measured on foot, squads that do not jam, rally point during construction
@@ -663,6 +663,21 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
     const E = g.bl.filter(b => !b.dead && b.o === 1 && b.done), prod = E.filter(b => S.BT[b.k].prod != null).length, kinds = new Set(E.filter(b => b.lv > 1).map(b => b.k));
     ok(prod >= 13, 'the enemy owns at least 13 producers after 10 minutes (' + prod + ', rules 7: 9)');
     ok(kinds.size >= 3, 'the enemy has upgraded at least 3 kinds of building after 10 minutes (' + [...kinds].join(',') + ')');
+  }
+  // rules 8, smarter enemy: it repairs, judges a wave by what it would meet, picks its research track by its army
+  {
+    const g = S.newGame({ seed: 2 }); g.ai.nextWave = 1e9; run(g, 500);
+    const t = g.bl.find(b => !b.dead && b.o === 1 && b.k === 'tower' && b.done);
+    ok(!!t, 'the enemy has a finished tower after 500 s');
+    if (t) { t.hp = t.mhp * 0.3; t.ht = -9999; run(g, 150); ok(t.hp === t.mhp, 'the enemy repairs a damaged tower (' + Math.round(t.hp) + '/' + t.mhp + ')'); }
+    const g2 = S.newGame({ seed: 3 }); g2.ai.nextWave = 1e9; g2.ai.n = 3;
+    const at = (o, k, n) => { const c = g2.tcs[o]; for (let i = 0; i < n; i++) S.addUnit(g2, o, k, c.cx + 3 + (i % 5), c.cy + 8 + Math.floor(i / 5)); };
+    at(0, 's', 12); at(1, 's', 3);
+    g2.tick = 10000; g2.ai.nextWave = 10000;
+    ok(!S.waveReady(g2), 'wave 4 waits when its army is far weaker than your defence (' + g2.ai.ratio.toFixed(2) + ')');
+    g2.tick = 10000 + 60 * S.TPS; ok(S.waveReady(g2), 'but not for ever: after a minute it goes anyway');
+    at(1, 's', 30); g2.tick = 10000 - 20 * S.TPS; ok(S.waveReady(g2), 'a much stronger army leaves up to 30 s before the timer (' + g2.ai.ratio.toFixed(2) + ')');
+    g2.ai.n = 1; g2.tick = 10000 - 20 * S.TPS; ok(S.waveReady(g2), 'waves 1-3 are on the timer: readiness is not judged');
   }
 console.log(fail ? ('\n' + fail + ' FAILED, ' + pass + ' passed') : ('\nall ' + pass + ' checks passed'));
 process.exit(fail ? 1 : 0);
