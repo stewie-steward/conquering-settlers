@@ -1006,6 +1006,7 @@
         if (g.rl[1][w] < cap) { const c = rsCost(w, g.rl[1][w] + 1); if (canAfford(g, c, 1)) { pay(g, c, 1, 1); g.rl[1][w]++; ai.nextRes = tick + Math.floor(60 * TPS / g.dm); } }
       }
     }
+    let prodN = 0; for (const b of g.bl) if (!b.dead && b.o === 1 && b.done && BT[b.k].prod != null) prodN++;          // the army it keeps grows with its economy (it used to stop at 26 + 3 per wave)
     // training and shooting
     for (const b of g.bl) {
       if (b.dead || b.o !== 1 || !b.done) continue;
@@ -1017,7 +1018,7 @@
       let gar = 0, q = 0; for (const u of g.un) if (u.o === 1 && !UT[u.k].civ && !u.raid && u.hp > 0) gar += figs(u);       // the AI counts soldiers (figures), as before; its own army cap stays
       for (const x of g.bl) if (!x.dead && x.o === 1) q += x.todo * GSIZE;
       if (due && gar >= 3) continue;                    // save up for a building that is due
-      const cap = Math.max(26 + 3 * ai.n + (rs[0] + rs[1] + rs[2] + rs[3] > 400 ? 12 : 0), ai.strong ? Math.floor((3 + 2 * (ai.n + 1)) * g.dm * 1.9) + 4 : 0);
+      const cap = Math.max(26 + 3 * ai.n + 2 * prodN, ai.strong ? Math.floor((3 + 2 * (ai.n + 1)) * g.dm * 1.9) + 4 : 0);
       if (gar + q >= cap) continue;
       let k = d.train;
       if (ai.strong && b.k === 'barracks' && ai.heavy < Math.ceil((5 + ai.n) / GSIZE)) k = 'k';
