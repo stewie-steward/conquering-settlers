@@ -822,7 +822,7 @@
     cont: () => { if (!(g && !rep && !g.over && g.tick > 0)) { const sv = readSave(); if (sv) restore(sv); } },
     play: () => start(),
     renderBoard: (el, id) => renderBoard(id, el),
-    loadReplay: code => { const dr = S.decodeReplayWhy(code); return dr.rp ? { label: dr.rp.name + ', ' + dr.rp.difficulty + ', ' + dr.rp.size + ', ' + fmt(dr.rp.end / S.TPS) } : { err: dr.err, href: dr.href, hrefText: dr.hrefText }; },
+    loadReplay: code => { const dr = S.decodeReplayWhy(code); return dr.rp ? { label: dr.rp.name + ', ' + dr.rp.difficulty + ', ' + dr.rp.size + ', ' + fmt(dr.rp.end / S.TPS) } : (/CS7\./.test(code) && S.CODE !== 'CS7' ? { err: dr.err, href: 'v7/index.html', hrefText: 'Open the previous version (rules 7) to watch it' } : { err: dr.err, href: dr.href, hrefText: dr.hrefText }); },
     watchReplay: code => startReplay(code),
     deviceInfo: dbgText,
     onOpen: () => setPause('menu', true), onClose: () => setPause('menu', false)
