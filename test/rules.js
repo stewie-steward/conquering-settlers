@@ -679,5 +679,14 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
     at(1, 's', 30); g2.tick = 10000 - 20 * S.TPS; ok(S.waveReady(g2), 'a much stronger army leaves up to 30 s before the timer (' + g2.ai.ratio.toFixed(2) + ')');
     g2.ai.n = 1; g2.tick = 10000 - 20 * S.TPS; ok(S.waveReady(g2), 'waves 1-3 are on the timer: readiness is not judged');
   }
+  // replay load: the codes of the other two games are named, with a link
+  {
+    const A = 'SC6.1.Ann.0.normal.', C = 'CS1.1.2n.Cy.0.l.normal.', mine = S.encodeReplay(S.newGame({ seed: 4 }), 'Ann');
+    const ra = S.decodeReplayWhy(A), rc = S.decodeReplayWhy(C);
+    ok(/Storm Castle/.test(ra.err) && /^https:/.test(ra.href), 'a Storm Castle code is named: ' + ra.err);
+    ok(/Col Strat/.test(rc.err) && /^https:/.test(rc.href), 'a Col Strat code (also starts with CS1) is named: ' + rc.err);
+    ok(S.decodeReplayWhy('Code: "' + mine + '".').rp, 'own code with a leading word, quotes and a full stop');
+    ok(/characters pasted/.test(S.decodeReplayWhy('hello').err), 'nonsense says how much was pasted');
+  }
 console.log(fail ? ('\n' + fail + ' FAILED, ' + pass + ' passed') : ('\nall ' + pass + ' checks passed'));
 process.exit(fail ? 1 : 0);
