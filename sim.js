@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const TPS = 30, DT = 1 / TPS;
-  const VERSION = 'rules 7', CODE = 'CS7';              // replay codes of this rules version start with CODE
+  const VERSION = 'rules 8', CODE = 'CS8';              // replay codes of this rules version start with CODE
   const SIZES = { small: 72, normal: 96, large: 128 };
   const DIFFICULTY = { easy: 0.75, normal: 1, hard: 1.3 };
   const TM = 0, FD = 1, ST = 2, OR = 3;                 // resource indices: timber, food, stone, ore
@@ -887,12 +887,13 @@
   // Guard towers stand in a wide ring around the enemy town center. RING = [cos, sin, radius] of the angle from the direction toward your town center: a front arc of 7 towers 19 tiles out
   // (centre, then +-22, +-44, +-65 degrees, about 7 tiles apart, so their 7.5-tile ranges overlap into one line), then three on the sides and the back, 12 tiles out. They are built in this order.
   const RING = [[1, 0, 19], [0.927, 0.375, 19], [0.927, -0.375, 19], [0.719, 0.695, 19], [0.719, -0.695, 19], [0.423, 0.906, 19], [0.423, -0.906, 19], [-0.707, 0.707, 12], [-0.707, -0.707, 12], [-1, 0, 12]];
+  const WAVE_SHARE = 0.6;                              // share of the home army (without the defenders) a wave from number 4 on takes along, at least
   const NDEF = 2;                                     // squads that stay at home as defenders and are not sent on waves
   function initAI(g) {
     const E = g.tcs[1], dm = g.dm;
     const first = dm < 1 ? 330 : dm > 1 ? 230 : 270;
     const rc = [Math.round(E.cx - 8), Math.round(E.cy + 8)];
-    g.ai = { slots: AI_PLAN.map(p => ({ k: p[0], at: p[1] * TPS, mode: p[2] | 0, dir: p[3] | 0, id: 0, fail: 0 })), nextWave: first * TPS, nextUp: 260 * TPS, nextRes: 0, n: 0, strong: false, heavy: 0, rally: rc, nextDef: 0 };
+    g.ai = { slots: AI_PLAN.map(p => ({ k: p[0], at: p[1] * TPS, mode: p[2] | 0, dir: p[3] | 0, id: 0, fail: 0 })), nextWave: first * TPS, nextUp: 260 * TPS, nextRes: 0, n: 0, strong: false, heavy: 0, rally: rc, nextDef: 0, ratio: 1 };
   }
   function reachOf(g, o, cx, cy, margin) {       // is a finished storage of o close enough to collect from a building at (cx, cy)? (straight line; the AI uses walkReach, the walking distance)
     for (const b of g.bl) { if (b.dead || b.o !== o || !b.done || !BT[b.k].store) continue; const dx = b.cx - cx, dy = b.cy - cy, R = BT[b.k].R - margin; if (dx * dx + dy * dy <= R * R) return true; }
@@ -934,6 +935,37 @@
     }
     return best;
   }
+  // The plan above is fixed; this is what the enemy does in addition once it is running: it looks at what it is short of and builds the producer for it (a miner may be switched from stone to ore),
+  // adds a storage house for new producers, and puts a surplus into more barracks / archeries. Caps grow with time, so the enemy economy keeps growing like a player's does.
+  const GROW_TARGET = [150, 150, 120, 90];            // stock it aims at: timber, food, stone, ore
+  function aiGrow(g) {
+    const ai = g.ai, rs = g.rs[1], secs = g.tick / TPS; if (secs < 200) return;
+    const mine = g.bl.filter(b => !b.dead && b.o === 1), cnt = k => { let n = 0; for (const b of mine) if (b.k === k) n++; return n; };
+    const lim = (a, per, mx) => Math.min(mx, Math.floor(a + (secs - 200) / per));
+    const miners = mine.filter(b => b.k === 'miner'), stoneM = miners.filter(b => !b.mode), oreM = miners.filter(b => b.mode);
+    const build = (k, mode) => {
+      const d = BT[k]; if (!canAfford(g, d.cost, 1)) return false;
+      const e = { k, mode, dir: 0 }, p = aiPlace(g, e); if (!p) return false;
+      pay(g, d.cost, 1, 1); const b = addBuilding(g, 1, k, p[0], p[1], false); if (k === 'miner') { b.mode = mode; b.ot = mode ? OR : ST; } return true;
+    };
+    const prods = mine.filter(b => BT[b.k].prod != null).length;
+    if (cnt('store') * 3 + 3 < prods && cnt('store') < 5) { if (build('store', 0)) return; }
+    // the resources it is short of, the scarcest first; the first one it can do something about gets a producer (or a miner switched over)
+    const order = [0, 1, 2, 3].filter(i => rs[i] < GROW_TARGET[i]).sort((x, y) => rs[x] / GROW_TARGET[x] - rs[y] / GROW_TARGET[y] || x - y);
+    for (const w of order) {
+      if (w === TM) { if (cnt('timber') < lim(3, 80, 12) && build('timber', 0)) return; }
+      else if (w === FD) { if (cnt('hunter') < lim(2, 180, 5) && build('hunter', 0)) return; }
+      else {
+        const want = w === OR ? 1 : 0, from = want ? stoneM : oreM;
+        if (rs[want ? ST : OR] > 100 && from.length >= 2) { const m = from.find(b => b.done && b.out === 0 && countNear(g, b.cx, b.cy, BT.miner.rad, (gg, i) => gg.ter[i] === (want ? ORE : ROCK)) >= 2); if (m) { m.mode = want; m.ot = want ? OR : ST; return; } }
+        if (miners.length < lim(3, 90, 12) && build('miner', want)) return;
+      }
+    }
+    if (rs[0] + rs[1] + rs[2] + rs[3] > 350) {
+      if (cnt('archery') < 4 && secs > 400) { if (build('archery', 0)) return; }
+      if (cnt('barracks') < 3 && secs > 600 && rs[3] > 60) { if (build('barracks', 0)) return; }
+    }
+  }
   function aiTick(g) {
     const ai = g.ai, tick = g.tick, rs = g.rs[1];
     if (g.tcs[1].dead) return;
@@ -948,24 +980,33 @@
         break;
       }
     }
+    if (tick % 60 === 0) { let dueNow = false; for (const e of ai.slots) if (!e.id && tick >= e.at && tick - e.at <= 120 * TPS && !(e.k === 'tower' && e.dir >= 2)) { dueNow = true; break; } if (!dueNow) aiGrow(g); }          // beyond the fixed plan: grow where it is short
     // due: a building the plan wants now and the AI cannot pay yet, so it does not spend its money on soldiers
     let due = false; for (const e of ai.slots) if (!e.id && tick >= e.at && tick - e.at <= 120 * TPS && !(e.k === 'tower' && e.dir >= 2)) { due = true; break; }
     // upgrades: now and then the least upgraded building of a kind gets its next level
     if (tick >= ai.nextUp && !due) {
       const order = ['timber', 'miner', 'hunter', 'barracks', 'archery', 'store', 'tower', 'tc'], cap = Math.min(MAXLV, 1 + Math.floor(tick / TPS / 150));
-      let pick = null;
-      for (const k of order) { for (const b of g.bl) if (!b.dead && b.o === 1 && b.done && b.k === k && b.lv < cap && (!pick || b.lv < pick.lv)) pick = b; if (pick) break; }
+      let pick = null, ps = 1e9;          // the kind that is furthest behind (lowest average level, the order only breaks ties), then its lowest building. It used to be the first kind that had any building below the cap, so only timber camps were ever upgraded
+      order.forEach((k, ki) => { let n = 0, sum = 0, low = null; for (const b of g.bl) if (!b.dead && b.o === 1 && b.done && b.k === k) { n++; sum += b.lv; if (b.lv < cap && (!low || b.lv < low.lv)) low = b; } if (low && sum / n + ki * 0.01 < ps) { ps = sum / n + ki * 0.01; pick = low; } });
       if (pick) { const c = upCost(pick); if (canAfford(g, c, 1)) { pay(g, c, 1, 1); pick.lv++; ai.nextUp = tick + Math.floor(75 * TPS / g.dm); } }
       else ai.nextUp = tick + 30 * TPS;
+    }
+    // repair: a damaged building is repaired at the price you would pay (80% of its cost in proportion to the missing hit points), towers and the town center first, not while it is being hit
+    if (tick % 90 === 0 && !due) {
+      let pick = null, ps = 1e9;
+      for (const b of g.bl) { if (b.dead || b.o !== 1 || !b.done || b.hp >= b.mhp * 0.7 || tick - b.ht < 150) continue; const sc = (b.k === 'tower' || b.k === 'tc' ? 0 : 1e6) + b.hp / b.mhp; if (sc < ps) { ps = sc; pick = b; } }
+      if (pick) { const c = repairCost(pick); if (canAfford(g, c, 1)) { pay(g, c, 1, 1); pick.hp = pick.mhp; } }
     }
     // armory research: one level now and then, the level cap grows with time (the AI starts later than a careful player)
     if (tick >= ai.nextRes && !due && tick % 30 === 0) {
       let arm = false; for (const b of g.bl) if (!b.dead && b.o === 1 && b.done && BT[b.k].research) { arm = true; break; }
       if (arm) {
-        const cap = Math.min(MAXLV, Math.floor((tick / TPS - 420) / 150)), w = g.rl[1][0] <= g.rl[1][1] ? 0 : 1;
+        let fs = 0, fa = 0; for (const u of g.un) if (u.o === 1 && u.hp > 0 && !UT[u.k].civ) { if (track(u.k)) fa += figs(u); else fs += figs(u); }
+        const cap = Math.min(MAXLV, Math.floor((tick / TPS - 420) / 150)), w = fs > 2 * fa ? 0 : fa > 2 * fs ? 1 : (g.rl[1][0] <= g.rl[1][1] ? 0 : 1);          // the track of the bigger part of its army first, else the lower one
         if (g.rl[1][w] < cap) { const c = rsCost(w, g.rl[1][w] + 1); if (canAfford(g, c, 1)) { pay(g, c, 1, 1); g.rl[1][w]++; ai.nextRes = tick + Math.floor(60 * TPS / g.dm); } }
       }
     }
+    let prodN = 0; for (const b of g.bl) if (!b.dead && b.o === 1 && b.done && BT[b.k].prod != null) prodN++;          // the army it keeps grows with its economy (it used to stop at 26 + 3 per wave)
     // training and shooting
     for (const b of g.bl) {
       if (b.dead || b.o !== 1 || !b.done) continue;
@@ -977,10 +1018,11 @@
       let gar = 0, q = 0; for (const u of g.un) if (u.o === 1 && !UT[u.k].civ && !u.raid && u.hp > 0) gar += figs(u);       // the AI counts soldiers (figures), as before; its own army cap stays
       for (const x of g.bl) if (!x.dead && x.o === 1) q += x.todo * GSIZE;
       if (due && gar >= 3) continue;                    // save up for a building that is due
-      const cap = Math.max(26 + 3 * ai.n, ai.strong ? Math.floor((3 + 2 * (ai.n + 1)) * g.dm * 1.9) + 4 : 0);
+      const cap = Math.max(26 + 3 * ai.n + 2 * prodN, ai.strong ? Math.floor((3 + 2 * (ai.n + 1)) * g.dm * 1.9) + 4 : 0);
       if (gar + q >= cap) continue;
       let k = d.train;
       if (ai.strong && b.k === 'barracks' && ai.heavy < Math.ceil((5 + ai.n) / GSIZE)) k = 'k';
+      else if (b.k === 'barracks' && rs[3] >= 90 && rs[1] >= 90) k = 'k';          // ore it cannot use otherwise goes into knights
       const c = squadCost(k); if (!canAfford(g, c, 1)) continue;
       pay(g, c, 1, 1); b.todo = 1; b.kq = k; b.q = b.qt = squadTicks(b, k); if (k === 'k') ai.heavy++;
     }
@@ -999,7 +1041,7 @@
       }
     }
     // waves
-    if (tick >= ai.nextWave) launchWave(g);
+    if (tick >= ai.nextWave - (ai.n >= 3 ? 30 * TPS : 0) && (tick % 15 === 0 || tick >= ai.nextWave) && waveReady(g)) launchWave(g);
   }
   const FLANK_CHANCE = 0.35, TOWER_AVOID = 11;       // avoid radius around a tower's center: its range 7.5, the 7 tiles within which raiders attack a building they pass, and the spread of a marching group
   // route of a flank wave: A* with every tile within TOWER_AVOID of one of your towers closed. Returns { target, wps } or null (no towers, or no way around them)
@@ -1024,11 +1066,33 @@
     }
     return null;
   }
+  // ---- the enemy's judgement of strength (what is on the map is visible to both sides: there is no fog, nothing is looked up that you could not see) ----
+  const POWER = { s: 1, a: 0.85, k: 2.3 };             // fighting value of one figure of a squad
+  function armyPower(g, o, homeOnly) {                 // soldiers of side o, in figures, weighted, with the armory levels counted in (+16% per level of either track)
+    let sum = 0;
+    for (const u of g.un) { if (u.o !== o || u.hp <= 0 || UT[u.k].civ || (homeOnly && (u.raid || u.df))) continue; sum += figs(u) * POWER[u.k] * (1 + 0.16 * g.rl[o][track(u.k)]); }
+    return sum;
+  }
+  function defencePower(g) {                           // what a wave meets at your place: your soldiers, your towers (about 8 each, they shoot far) and your town center
+    let n = 0; for (const b of g.bl) if (!b.dead && b.o === 0 && b.done && b.k === 'tower') n++;
+    return armyPower(g, 0) + 8 * n * (1 + 0.1 * (g.tcs[0].lv - 1)) + 10;
+  }
+  // Is it a good time to send a wave? Waves 1-3 go on the timer as before. From wave 4 on the enemy checks what it would meet: with less than 90% of your defence it waits (up to a minute, it keeps building),
+  // and with more than 180% it does not wait for the timer's last half minute. Returns true when the wave should leave now.
+  const WAVE_WAIT = 60 * TPS, WAVE_MIN = 0.9, WAVE_EARLY = 1.8;
+  function waveReady(g) {
+    const ai = g.ai, n = ai.n + 1; if (n < 4 || ai.force) return true;
+    const late = g.tick - ai.nextWave, pa = armyPower(g, 1, true), pd = defencePower(g);
+    ai.ratio = pa / pd;
+    if (late >= 0) return pa >= WAVE_MIN * pd || late >= WAVE_WAIT;
+    return late >= -30 * TPS && pa >= WAVE_EARLY * pd;
+  }
   function launchWave(g) {
     const ai = g.ai, n = ai.n + 1, dm = g.dm;
-    const sz = Math.floor((3 + 2 * n) * dm * (ai.strong ? 1.9 : 1));
+    let sz = Math.floor((3 + 2 * n) * dm * (ai.strong ? 1.9 : 1));
     const pool = [];
     for (const u of g.un) if (u.o === 1 && !UT[u.k].civ && !u.raid && !u.df && u.hp > 0) pool.push(u);
+    if (n >= 4) { let pf = 0; for (const u of pool) pf += figs(u); sz = Math.max(sz, Math.floor(pf * (ai.ratio > 1.3 ? 0.9 : WAVE_SHARE))); }       // from wave 4 on it sends most of the army it has at home, not only a fixed number
     pool.sort((a, b) => (b.k === 'k') - (a.k === 'k') || a.id - b.id);
     if (!pool.length && g.tick < ai.nextWave + 120 * TPS) return;     // no squad ready yet: the wave waits for the first one
     const send = []; let sent = 0;                                     // wave sizes are in soldiers; squads go until the size is (nearly) reached
@@ -1164,15 +1228,33 @@
     });
     return CODE + '.' + g.seed.toString(36) + '.' + name + '.' + g.tick.toString(36) + '.' + g.difficulty + '.' + g.size + '.' + mv.join('_');
   }
+  // ---- shared by the three games (the same text sits in each sim.js): clean up pasted replay text and recognise the code of another game ----
+  const GAME_ID = 'settlers', SITE = 'https://stewie-steward.github.io/', OTHERS = { settlers: ['Conquering Settlers', 'conquering-settlers/'], storm: ['Storm Castle', 'storm-castle/'], strat: ['Col Strat', 'col-strat/'] };
+  // spaces, line breaks, quotes, back ticks and zero-width characters (from a chat, a mail or an issue) are dropped; so are a leading word ("Code: ...") and a trailing full stop or bracket
+  function cleanReplayText(code) {
+    let txt = String(code == null ? '' : code).replace(/[\s"'`\u200b-\u200d\ufeff\u2018\u2019\u201c\u201d]/g, '');
+    const at = txt.search(/(CS|SC)\d+\./); if (at > 0) txt = txt.slice(at);
+    return txt.replace(/[,;:)\]]+$/, '');
+  }
+  // which game wrote this code? Settlers: CSn + 6 more parts, the 6th is the map size. Col Strat: CS1 + 7 parts, the 6th is w or l. Storm Castle: SCn + 5 parts.
+  function gameOfCode(p) {
+    if (/^SC\d+$/.test(p[0])) return 'storm';
+    if (/^CS\d+$/.test(p[0])) { if (p[5] === 'w' || p[5] === 'l') return 'strat'; if (/^(small|normal|large)$/.test(p[5])) return 'settlers'; }
+    return null;
+  }
+  // an error with a link when the code belongs to another game, else null
+  function foreignCode(p) {
+    const w = gameOfCode(p); if (!w || w === GAME_ID) return null;
+    const o = OTHERS[w]; return { err: 'This is a ' + o[0] + ' replay code (' + p[0] + '), not a code of this game. It only plays in ' + o[0] + '.', href: SITE + o[1], hrefText: 'Open ' + o[0] };
+  }
   // decodeReplayWhy(code) -> { rp } or { err }; decodeReplay(code) -> rp or null. The text is cleaned first (spaces, line breaks, quotes and back ticks from a chat or an issue are dropped).
   function decodeReplayWhy(code) {
-    let txt = String(code == null ? '' : code).replace(/[\s"'`\u200b-\u200d\ufeff\u2018\u2019\u201c\u201d]/g, '');
-    const at = txt.search(/CS\d+\./); if (at > 0) txt = txt.slice(at);
-    txt = txt.replace(/[,;:)\]]+$/, '');
+    const txt = cleanReplayText(code);
     if (!txt) return { err: 'Paste a replay code first.' };
-    const p = txt.split('.'); if (p.length === 8 && p[7] === '' && p[6]) p.pop();          // a full stop after the code
+    const p = txt.split('.'); if (p.length === 8 && p[7] === '') p.pop();          // a full stop after the code
+    const fr = foreignCode(p); if (fr) return fr;
     const m0 = /^CS(\d+)$/.exec(p[0]);
-    if (!m0) return { err: 'This does not look like a replay code (it starts with CS' + VERSION.replace(/\D+/g, '') + '.).' };
+    if (!m0) return { err: 'This does not look like a replay code (it starts with ' + CODE + '., ' + txt.length + ' characters pasted, it begins "' + txt.slice(0, 12) + '").' };
     if (m0[0] !== CODE) return { err: 'This code was recorded with an older or newer version of the game (' + m0[0] + ', this one plays ' + CODE + '). Replays only run in the version they were recorded in.' };
     if (p.length !== 7) return { err: 'The code is incomplete or has a stray dot: it has ' + p.length + ' parts, it needs 7 (CS7.seed.name.end.difficulty.size.moves). Copy it again with the Copy code button.' };
     const seed = parseInt(p[1], 36), end = parseInt(p[3], 36);
@@ -1219,7 +1301,7 @@
   const unitsOf = (g, o) => g.un.filter(u => u.o === o && !UT[u.k].civ);
 
   const api = { VERSION, TPS, DT, SIZES, DIFFICULTY, RNAME, GSIZE, figs, GRASS, WATER, ROCK, ORE, TREE, SAP, TREE_WOOD, SCORE, BT, BORDER, UT, START_RES,
-    newGame, tick, act, apply, placeError, resNear, canAfford, moveGroup, scoreParts, score, secs, encodeReplay, decodeReplay, decodeReplayWhy, CODE, newReplay, replayTick, hash, rankOf, RANKS,
+    newGame, tick, act, apply, placeError, resNear, canAfford, moveGroup, scoreParts, score, secs, waveReady, armyPower, defencePower, encodeReplay, decodeReplay, decodeReplayWhy, CODE, newReplay, replayTick, hash, rankOf, RANKS,
     mulberry32, rectDist, unitsOf, rallyOf, astar, nearestFree, addBuilding, addUnit, connected, nearestEnemyBuilding, setBlk,
     MAXLV, WOOD_MIN, RESEARCH, rsCost, RS_DMG, RS_ARM, track, woodMap, isWood, upCost, repairCost, unitTicks, squadTicks, squadCost, slotIds, squadIds, bmult, lvMul, setSlot, reachOf, walkReach, walkMap, carryCap };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Sim = api;
