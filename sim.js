@@ -1164,15 +1164,33 @@
     });
     return CODE + '.' + g.seed.toString(36) + '.' + name + '.' + g.tick.toString(36) + '.' + g.difficulty + '.' + g.size + '.' + mv.join('_');
   }
+  // ---- shared by the three games (the same text sits in each sim.js): clean up pasted replay text and recognise the code of another game ----
+  const GAME_ID = 'settlers', SITE = 'https://stewie-steward.github.io/', OTHERS = { settlers: ['Conquering Settlers', 'conquering-settlers/'], storm: ['Storm Castle', 'storm-castle/'], strat: ['Col Strat', 'col-strat/'] };
+  // spaces, line breaks, quotes, back ticks and zero-width characters (from a chat, a mail or an issue) are dropped; so are a leading word ("Code: ...") and a trailing full stop or bracket
+  function cleanReplayText(code) {
+    let txt = String(code == null ? '' : code).replace(/[\s"'`\u200b-\u200d\ufeff\u2018\u2019\u201c\u201d]/g, '');
+    const at = txt.search(/(CS|SC)\d+\./); if (at > 0) txt = txt.slice(at);
+    return txt.replace(/[,;:)\]]+$/, '');
+  }
+  // which game wrote this code? Settlers: CSn + 6 more parts, the 6th is the map size. Col Strat: CS1 + 7 parts, the 6th is w or l. Storm Castle: SCn + 5 parts.
+  function gameOfCode(p) {
+    if (/^SC\d+$/.test(p[0])) return 'storm';
+    if (/^CS\d+$/.test(p[0])) { if (p[5] === 'w' || p[5] === 'l') return 'strat'; if (/^(small|normal|large)$/.test(p[5])) return 'settlers'; }
+    return null;
+  }
+  // an error with a link when the code belongs to another game, else null
+  function foreignCode(p) {
+    const w = gameOfCode(p); if (!w || w === GAME_ID) return null;
+    const o = OTHERS[w]; return { err: 'This is a ' + o[0] + ' replay code (' + p[0] + '), not a code of this game. It only plays in ' + o[0] + '.', href: SITE + o[1], hrefText: 'Open ' + o[0] };
+  }
   // decodeReplayWhy(code) -> { rp } or { err }; decodeReplay(code) -> rp or null. The text is cleaned first (spaces, line breaks, quotes and back ticks from a chat or an issue are dropped).
   function decodeReplayWhy(code) {
-    let txt = String(code == null ? '' : code).replace(/[\s"'`\u200b-\u200d\ufeff\u2018\u2019\u201c\u201d]/g, '');
-    const at = txt.search(/CS\d+\./); if (at > 0) txt = txt.slice(at);
-    txt = txt.replace(/[,;:)\]]+$/, '');
+    const txt = cleanReplayText(code);
     if (!txt) return { err: 'Paste a replay code first.' };
-    const p = txt.split('.'); if (p.length === 8 && p[7] === '' && p[6]) p.pop();          // a full stop after the code
+    const p = txt.split('.'); if (p.length === 8 && p[7] === '') p.pop();          // a full stop after the code
+    const fr = foreignCode(p); if (fr) return fr;
     const m0 = /^CS(\d+)$/.exec(p[0]);
-    if (!m0) return { err: 'This does not look like a replay code (it starts with CS' + VERSION.replace(/\D+/g, '') + '.).' };
+    if (!m0) return { err: 'This does not look like a replay code (it starts with ' + CODE + '., ' + txt.length + ' characters pasted, it begins "' + txt.slice(0, 12) + '").' };
     if (m0[0] !== CODE) return { err: 'This code was recorded with an older or newer version of the game (' + m0[0] + ', this one plays ' + CODE + '). Replays only run in the version they were recorded in.' };
     if (p.length !== 7) return { err: 'The code is incomplete or has a stray dot: it has ' + p.length + ' parts, it needs 7 (CS7.seed.name.end.difficulty.size.moves). Copy it again with the Copy code button.' };
     const seed = parseInt(p[1], 36), end = parseInt(p[3], 36);
