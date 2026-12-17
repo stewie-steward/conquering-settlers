@@ -461,8 +461,9 @@
     if (u.sl) { const a = g.slots[u.sl - 1]; const i = a.indexOf(u.id); if (i >= 0) a.splice(i, 1); u.sl = 0; }
     if (s >= 0) { g.slots[s].push(u.id); u.sl = s + 1; }
   }
-  function apply(g, a) {
+  function apply(g, a, slot) {
     if (g.over) return 'over';
+    if (slot) return 'slot';
     const N = g.N, num = v => typeof v === 'number' && isFinite(v);
     switch (a.a) {
       case 'b': {
@@ -544,9 +545,10 @@
     return 'type';
   }
   // coordinates of a move / rally order are clamped to the map and made whole numbers before they are logged: a tap beside the map (zoomed out) used to log e.g. x = -3, which the replay code could not hold ("invalid code")
-  function act(g, a) {
+  // slot = player slot (SPEC S): single player has only slot 0
+  function act(g, a, slot) {
     if ((a.a === 'm' || a.a === 'n' || a.a === 'y') && typeof a.x === 'number' && typeof a.y === 'number' && isFinite(a.x) && isFinite(a.y)) { const c = v => Math.max(0, Math.min(g.N - 1, v | 0)); a = Object.assign({}, a, { x: c(a.x), y: c(a.y) }); }
-    const e = apply(g, a); if (!e) g.moves.push([g.tick, a]); return e;
+    const e = apply(g, a, slot); if (!e) g.moves.push([g.tick, a]); return e;
   }
   // a block of squads walks to (x, y): rows face the direction of travel, every squad takes the place that keeps the order it has now, so squads do not cross each other
   function moveGroup(g, ids, x, y, raid) {
@@ -1233,12 +1235,13 @@
   // spaces, line breaks, quotes, back ticks and zero-width characters (from a chat, a mail or an issue) are dropped; so are a leading word ("Code: ...") and a trailing full stop or bracket
   function cleanReplayText(code) {
     let txt = String(code == null ? '' : code).replace(/[\s"'`\u200b-\u200d\ufeff\u2018\u2019\u201c\u201d]/g, '');
-    const at = txt.search(/(CS|SC)\d+\./); if (at > 0) txt = txt.slice(at);
+    const at = txt.search(/(CS|SC|ST)\d+\./); if (at > 0) txt = txt.slice(at);
     return txt.replace(/[,;:)\]]+$/, '');
   }
   // which game wrote this code? Settlers: CSn + 6 more parts, the 6th is the map size. Col Strat: CS1 + 7 parts, the 6th is w or l. Storm Castle: SCn + 5 parts.
   function gameOfCode(p) {
     if (/^SC\d+$/.test(p[0])) return 'storm';
+    if (/^ST\d+$/.test(p[0])) return 'strat';     // Col Strat codes since its rules 2
     if (/^CS\d+$/.test(p[0])) { if (p[5] === 'w' || p[5] === 'l') return 'strat'; if (/^(small|normal|large)$/.test(p[5])) return 'settlers'; }
     return null;
   }
