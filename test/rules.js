@@ -683,7 +683,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   {
     const A = 'SC6.1.Ann.0.normal.', C = 'CS1.1.2n.Cy.0.l.normal.', mine = S.encodeReplay(S.newGame({ seed: 4 }), 'Ann');
     const ra = S.decodeReplayWhy(A), rc = S.decodeReplayWhy(C);
-    ok(/Storm Castle/.test(ra.err) && /^https:/.test(ra.href), 'a Storm Castle code is named: ' + ra.err);
+    ok(/Castle Storm/.test(ra.err) && /^https:/.test(ra.href), 'a Castle Storm code is named: ' + ra.err);
     ok(/Col Strat/.test(rc.err) && /^https:/.test(rc.href), 'a Col Strat code (also starts with CS1) is named: ' + rc.err);
     ok(/Col Strat/.test(S.decodeReplayWhy('ST2.1.2n.Cy.0.l.normal.').err), 'a Col Strat ST2 code is named');
     ok(S.apply(S.newGame({ seed: 4 }), { a: 'm', x: 1, y: 1, ids: [] }, 1) === 'slot', 'only slot 0 exists in single player');
