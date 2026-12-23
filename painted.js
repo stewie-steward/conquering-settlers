@@ -1,4 +1,5 @@
-/* "Painted" art style: a blended, painted landscape with forests, cliffs and weather. Render-only, reads the game state and never changes it. */
+/* The painted art styles: a blended, painted landscape with forests, cliffs and weather. One renderer, three looks (Painted, Samurai, Future samurai),
+   each a picture set plus the colours in THEMES. Render-only, reads the game state and never changes it. */
 (function (root) {
   const P = root.Paint;
   const BK = ['tc', 'tower', 'timber', 'miner', 'hunter', 'forester', 'store', 'barracks', 'archery', 'armory'];
@@ -7,17 +8,54 @@
   const PROPS = [...TREES, ...CRAGS, 'boulder1', 'boulder2', 'ore1', 'ore2', 'sap', 'bush1', 'bush2', 'fern', 'tuft', 'flowers1', 'flowers2', 'stump', 'log', 'shrooms', 'pebbles'];
   const names = [...TEX.map(t => 'g_' + t), ...PROPS];
   for (const t of ['p', 'e']) { for (const k of BK) names.push(k + '_' + t); for (const k of 'wcsak') names.push('u' + k + '_' + t); }
-  const DIR = 'assets/painted/';
-  let loading = false, last = 0, lastGame = null;
+  // Every look uses the same picture names in its own folder; THEMES holds what differs besides the pictures.
+  const BASE = {
+    ground: '#5d8f35', sun: [255, 246, 176, .1], shade: [4, 36, 12, .16], wood: [11, 42, 18, .45], stone: [14, 18, 8, .4],
+    shore: [30, 58, 18, .35], bank: [58, 42, 16, .55], shallow: [127, 224, 216, .42], foam: [233, 251, 255], deep: [2, 24, 44, .42],
+    cast: '#0a1430', glint: '#ffe27a', ripple: '230,252,255', cloud: [8, 20, 46], clouds: .2,
+    grade: [[0, 'rgba(255,214,120,.20)'], [.45, 'rgba(255,214,120,.04)'], [1, 'rgba(30,40,110,.16)']], vignette: 'rgba(10,8,20,.46)',
+    shape: { tc: [1.3, 1.75], tower: [1.9, 1.6], timber: [1.4, 1.5], miner: [1.35, 1.5], hunter: [1.3, 1.5], forester: [1.35, 1.5], store: [1.4, 1.5], barracks: [1.4, 1.55], archery: [1.45, 1.5], armory: [1.3, 1.6] },
+    up: b => (b.k === 'tower' ? 1.6 : 1.3), forge: '#ff9a2a', smoke: ['tc', 'hunter', 'armory'], glow: null,
+    shot: 'arrow', team: ['#7fc8ff', '#ff6a4a'], halo: 0, puff: [['#9fd0ff', '#3b82f6', '#ffffff'], ['#ff7a4a', '#c22a1c', '#7a1a12']], birds: true, drift: null, motes: null, drones: false
+  };
+  const THEMES = {
+    painted: Object.assign({}, BASE, { dir: 'painted/' }),
+    samurai: Object.assign({}, BASE, {
+      dir: 'samurai/', ground: '#5f8a3a', sun: [255, 226, 150, .12], shade: [10, 34, 16, .18], shallow: [120, 214, 184, .38], deep: [4, 34, 40, .45], glint: '#ffd76a',
+      grade: [[0, 'rgba(255,190,110,.24)'], [.5, 'rgba(255,170,90,.05)'], [1, 'rgba(70,30,90,.18)']], vignette: 'rgba(18,8,12,.5)',
+      shape: { tc: [1.3, 1.95], tower: [1.9, 1.95], timber: [1.4, 1.4], miner: [1.35, 1.45], hunter: [1.3, 1.4], forester: [1.35, 1.4], store: [1.35, 1.5], barracks: [1.45, 1.45], archery: [1.5, 1.35], armory: [1.35, 1.55] },
+      up: b => b.h * ((THEMES.samurai.shape[b.k] || [1, 1.5])[1] - .75), smoke: ['tc', 'hunter', 'timber', 'armory'],
+      drift: { n: 26, c: ['#ffd1dc', '#ffc0cf', '#fbe3e8', '#ff9fb6'], leaf: ['#e0582a', '#c93a1e', '#f0a03a'] }
+    }),
+    future: Object.assign({}, BASE, {
+      dir: 'future/', ground: '#22403a', sun: [150, 220, 255, .06], shade: [0, 10, 20, .2], wood: [2, 14, 16, .5], stone: [6, 8, 14, .45],
+      shore: [10, 30, 34, .35], bank: [20, 24, 34, .5], shallow: [60, 210, 240, .34], foam: [120, 230, 255, .35], soft: .06, deep: [0, 6, 24, .5],
+      cast: '#02040e', glint: '#ffc23a', ripple: '150,240,255', cloud: [2, 4, 18], clouds: .24,
+      grade: [[0, 'rgba(90,150,255,.14)'], [.5, 'rgba(40,20,90,.08)'], [1, 'rgba(120,20,90,.18)']], vignette: 'rgba(2,4,16,.58)',
+      shape: { tc: [1.3, 1.95], tower: [1.9, 1.95], timber: [1.4, 1.45], miner: [1.35, 1.45], hunter: [1.3, 1.45], forester: [1.35, 1.4], store: [1.4, 1.45], barracks: [1.45, 1.45], archery: [1.5, 1.4], armory: [1.35, 1.6] },
+      up: b => b.h * ((THEMES.future.shape[b.k] || [1, 1.5])[1] - .75), forge: '#3ae8ff', smoke: ['armory'], glow: ['#5ff3ff', '#ff3a5a'],
+      shot: 'bolt', team: ['#5ff3ff', '#ff2a4a'], halo: .42, puff: [['#bffaff', '#5ff3ff', '#ffffff'], ['#ff4a6a', '#c0102a', '#20060c']], birds: false, drones: true,
+      drift: { n: 14, c: ['#ffb8d8', '#ff9ccc', '#f7d6ff'] }, motes: { n: 34, c: ['#5ff3ff', '#a8fbff', '#7cffd4'] }
+    })
+  };
+  let TH = THEMES.painted;
+  const loaded = new Set();
+  let last = 0, lastGame = null, lastTheme = TH;
   const parts = P.Particles(500), cache = new Map(), black = new Map(), mem = new Map(), bmem = new Map();
+  const img = n => P.get(TH.dir + n);
 
-  const load = () => { if (!loading) { loading = true; P.load(DIR, names); } };
-  const ready = () => { load(); return TEX.every(t => P.get('g_' + t)) && !!(P.get('oak') && P.get('crag1') && P.get('tc_p') && P.get('uw_p')); };
+  const has = k => !!THEMES[k];
+  // choose a look (default Painted) and start loading its pictures
+  function load(k) {
+    TH = THEMES[k] || THEMES.painted;
+    if (!loaded.has(TH.dir)) { loaded.add(TH.dir); P.load('assets/', names.map(n => TH.dir + n)); }
+  }
+  const ready = k => { load(k); return TEX.every(t => img('g_' + t)) && !!(img('oak') && img('crag1') && img('tc_p') && img('uw_p')); };
 
   // a picture scaled once to the size it is drawn at (sharper and much cheaper than scaling every frame)
   function scaled(name, maxW, maxH, dpr) {
-    const im = P.get(name); if (!im) return null;
-    const s = Math.min(maxW / im.width, maxH / im.height), w = Math.max(1, Math.round(im.width * s * dpr)), h = Math.max(1, Math.round(im.height * s * dpr)), key = name + ':' + w;
+    const im = img(name); if (!im) return null;
+    const s = Math.min(maxW / im.width, maxH / im.height), w = Math.max(1, Math.round(im.width * s * dpr)), h = Math.max(1, Math.round(im.height * s * dpr)), key = TH.dir + name + ':' + w;
     let e = cache.get(key);
     if (!e) {
       let src = im, sw = im.width, sh = im.height;
@@ -42,7 +80,7 @@
     let s = black.get(c.key);
     if (!s) {
       s = document.createElement('canvas'); s.width = c.width; s.height = c.height;
-      const g = s.getContext('2d'); g.drawImage(c, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#0a1430'; g.fillRect(0, 0, c.width, c.height);
+      const g = s.getContext('2d'); g.drawImage(c, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = TH.cast; g.fillRect(0, 0, c.width, c.height);
       black.set(c.key, s);
     }
     const w = c.width / dpr, h = c.height / dpr;
@@ -87,8 +125,8 @@
     const field = (wx, wy, is) => { const fx = wx - .5, fy = wy - .5, x = Math.floor(fx), y = Math.floor(fy), u = fx - x, v = fy - y;
       return (is(at(x, y)) * (1 - u) + is(at(x + 1, y)) * u) * (1 - v) + (is(at(x, y + 1)) * (1 - u) + is(at(x + 1, y + 1)) * u) * v; };
     // a texture scaled once to block pixels, so filling with it needs no resampling
-    const texture = (tex, tiles) => { const k = tex + tiles; let t = texes.get(k);
-      if (!t) { t = document.createElement('canvas'); t.width = t.height = TP * tiles; t.getContext('2d').drawImage(P.get('g_' + tex), 0, 0, t.width, t.height); texes.set(k, t); }
+    const texture = (tex, tiles) => { const k = TH.dir + tex + tiles; let t = texes.get(k);
+      if (!t) { t = document.createElement('canvas'); t.width = t.height = TP * tiles; t.getContext('2d').drawImage(img('g_' + tex), 0, 0, t.width, t.height); texes.set(k, t); }
       return t; };
     const fill = (c2, tex, tiles, x, y, w, h) => { const t = texture(tex, tiles), dx = -((ox * TP) % t.width), dy = -((oy * TP) % t.height);
       c2.save(); c2.translate(dx, dy); c2.fillStyle = c2.createPattern(t, 'repeat'); c2.fillRect(x - dx, y - dy, w, h); c2.restore(); };
@@ -123,16 +161,17 @@
     const wob = (x, y, s, amp) => [x + (noise(x * 1.4, y * 1.4, s) - .5) * amp, y + (noise(x * 1.4, y * 1.4, s + 1) - .5) * amp];
     const around = (is, r) => { for (let y = oy - r; y < oy + CH + r; y++) for (let x = ox - r; x < ox + CH + r; x++) if (is(at(x, y))) return true; return false; };
 
-    ctx.fillStyle = '#5d8f35'; ctx.fillRect(0, 0, size, size);
+    const C = TH, rgb = q => [q[0], q[1], q[2]];
+    ctx.fillStyle = C.ground; ctx.fillRect(0, 0, size, size);
     fill(ctx, 'grass', 6, 0, 0, size, size);
     layer('grass2', 5, (x, y) => smooth(.52, .68, noise(x / 6.5, y / 6.5, 11) * .75 + noise(x / 2, y / 2, 12) * .25) * .95);
     layer('meadow', 6, (x, y) => smooth(.6, .76, noise(x / 8, y / 8, 21) * .75 + noise(x / 2.2, y / 2.2, 22) * .25) * .9);
-    flat([255, 246, 176], (x, y) => smooth(.55, .85, noise(x / 11, y / 11, 31)) * .1, 2);
-    flat([4, 36, 12], (x, y) => smooth(.55, .85, noise(x / 9, y / 9, 33)) * .16, 2);
+    flat(rgb(C.sun), (x, y) => smooth(.55, .85, noise(x / 11, y / 11, 31)) * C.sun[3], 2);
+    flat(rgb(C.shade), (x, y) => smooth(.55, .85, noise(x / 9, y / 9, 33)) * C.shade[3], 2);
 
     const isWood = t => +(t === S.TREE || t === S.SAP), isStone = t => +(t === S.ROCK || t === S.ORE), isWet = t => +(t === S.WATER);
     if (around(isWood, 2)) {
-      flat([11, 42, 18], (x, y) => { const [a, b] = wob(x, y, 40, .9); return smooth(.05, .7, field(a, b, isWood)) * .45; }, 5);
+      flat(rgb(C.wood), (x, y) => { const [a, b] = wob(x, y, 40, .9); return smooth(.05, .7, field(a, b, isWood)) * C.wood[3]; }, 5);
       layer('forest', 4, (x, y) => { const [a, b] = wob(x, y, 41, 1.1); return smooth(.3, .62, field(a, b, isWood)) * .92; });
     }
     // trampled earth: around buildings and along the tracks between them
@@ -145,20 +184,21 @@
       return v;
     }, 10);
     if (around(isStone, 2)) {
-      flat([14, 18, 8], (x, y) => { const [a, b] = wob(x, y, 60, .9); return smooth(.04, .6, field(a, b, isStone)) * .4; }, 5);
+      flat(rgb(C.stone), (x, y) => { const [a, b] = wob(x, y, 60, .9); return smooth(.04, .6, field(a, b, isStone)) * C.stone[3]; }, 5);
       layer('gravel', 4, (x, y) => { const [a, b] = wob(x, y, 61, 1.1); return smooth(.28, .55, field(a, b, isStone)); });
     }
     if (around(isWet, 2)) {
       const seen = new Map(), wf = (x, y) => { const k = Math.round(x * 24) * 100000 + Math.round(y * 24); let f = seen.get(k); if (f === undefined) { const [a, b] = wob(x, y, 70, .85); seen.set(k, f = field(a, b, isWet)); } return f; };
-      flat([30, 58, 18], (x, y) => smooth(.02, .22, wf(x, y)) * .35, 6);
+      flat(rgb(C.shore), (x, y) => smooth(.02, .22, wf(x, y)) * C.shore[3], 6);
       layer('sand', 4, (x, y) => smooth(.14, .3, wf(x, y)), 12);
-      flat([58, 42, 16], (x, y) => { const f = wf(x, y); return smooth(.36, .46, f) * (1 - smooth(.47, .5, f)) * .55; }, 12);
-      layer('water', 5, (x, y) => smooth(.46, .52, wf(x, y)), 12);
+      const e = C.soft || 0;            // a softer water edge for dark water, where hard steps would show
+      flat(rgb(C.bank), (x, y) => { const f = wf(x, y); return smooth(.36 - e, .46, f) * (1 - smooth(.47 - e, .5 + e, f)) * C.bank[3]; }, 12);
+      layer('water', 5, (x, y) => smooth(.46 - e, .52 + e, wf(x, y)), 12);
       tint((x, y) => {                 // turquoise shallows, a line of foam, dark depths
-        const f = wf(x, y); if (f < .45) return null;
-        let q = over(null, [127, 224, 216], smooth(.46, .52, f) * (1 - smooth(.6, .92, f)) * .42);
-        q = over(q, [233, 251, 255], smooth(.47, .5, f) * (1 - smooth(.53, .58, f)) * (.35 + noise(x * 4, y * 4, 71) * .6));
-        if (f > .6) { let d = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) d += field(x + dx * .9, y + dy * .9, isWet); q = over(q, [2, 24, 44], smooth(.82, 1, d / 9) * .42 * smooth(.6, .8, f)); }
+        const f = wf(x, y); if (f < .45 - e) return null;
+        let q = over(null, C.shallow, smooth(.46 - e, .52 + e, f) * (1 - smooth(.6, .92, f)) * C.shallow[3]);
+        q = over(q, C.foam, smooth(.47, .5, f) * (1 - smooth(.53, .58, f)) * (.35 + noise(x * 4, y * 4, 71) * .6) * (C.foam[3] === undefined ? 1 : C.foam[3]));
+        if (f > .6) { let d = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) d += field(x + dx * .9, y + dy * .9, isWet); q = over(q, C.deep, smooth(.82, 1, d / 9) * C.deep[3] * smooth(.6, .8, f)); }
         return q;
       }, 12);
     }
@@ -213,6 +253,7 @@
 
   function terrain(ctx, g, S, v, x0, y0, x1, y1) {
     if (g !== lastGame) { lastGame = g; mem.clear(); bmem.clear(); parts.clear(); ground.clear(); memo.clear(); }
+    if (TH !== lastTheme) { lastTheme = TH; ground.clear(); texes.clear(); cache.clear(); black.clear(); parts.clear(); }
     const { T, sx, sy } = v, N = g.N, ter = g.ter, roads = paths(g);
     let painted = 0; const t0 = performance.now();
     for (let by = Math.floor(y0 / CH); by <= Math.floor(y1 / CH); by++) for (let bx = Math.floor(x0 / CH); bx <= Math.floor(x1 / CH); bx++) {
@@ -251,7 +292,7 @@
     const cells = new Set(); for (const u of us) cells.add(Math.round(u.x * 2) + ':' + Math.round(u.y * 2));
     const hides = (x0, x1, y0, y1) => { if (cells.size) for (let a = Math.ceil(x0 * 2); a <= x1 * 2; a++) for (let b = Math.ceil(y0 * 2); b <= y1 * 2; b++) if (cells.has(a + ':' + b)) return true; return false; };
     for (const it of list) {
-      if (it.b) { const b = it.b, up = b.k === 'tower' ? 1.6 : 1.3; if (hides(b.x - .2, b.x + b.w + .2, b.y - up, b.y)) { ctx.globalAlpha = .55; drawBuilding(b, false); ctx.globalAlpha = 1; } else drawBuilding(b, false); }
+      if (it.b) { const b = it.b, up = TH.up(b); if (hides(b.x - .2, b.x + b.w + .2, b.y - up, b.y)) { ctx.globalAlpha = .55; drawBuilding(b, false); ctx.globalAlpha = 1; } else drawBuilding(b, false); }
       else if (it.u) drawUnit(it.u);
       else {
         const q = it.q, px = sx(q.x), py = sy(q.y);
@@ -259,31 +300,31 @@
         if (thin) ctx.globalAlpha = .42;
         put(ctx, q.n, px, py, q.w * T, q.h * T, dpr, q.f);
         if (thin) ctx.globalAlpha = 1;
-        if (q.ore) { const k = Math.sin(now * 2.2 + q.x * 7 + q.y * 13); if (k > .9) P.light(ctx, '#ffe27a', px + (rnd(q.x * 9, q.y * 9, 3) - .5) * T * .8, py - T * (.35 + rnd(q.x * 9, q.y * 9, 4) * .6), T * .3, T * .3, (k - .9) * 9); }
+        if (q.ore) { const k = Math.sin(now * 2.2 + q.x * 7 + q.y * 13); if (k > .9) P.light(ctx, TH.glint, px + (rnd(q.x * 9, q.y * 9, 3) - .5) * T * .8, py - T * (.35 + rnd(q.x * 9, q.y * 9, 4) * .6), T * .3, T * .3, (k - .9) * 9); }
       }
     }
   }
 
   const look = o => (o === 0 ? '_p' : '_e');
-  const SHAPE = { tc: [1.3, 1.75], tower: [1.9, 1.6], timber: [1.4, 1.5], miner: [1.35, 1.5], hunter: [1.3, 1.5], forester: [1.35, 1.5], store: [1.4, 1.5], barracks: [1.4, 1.55], archery: [1.45, 1.5], armory: [1.3, 1.6] };
   // the body of a building; the game keeps drawing its bars, texts and badges on top
   function building(ctx, b, v) {
     const { T, sx, sy, dpr } = v, name = b.k + look(b.o);
-    if (!P.get(name)) return false;
-    const x = sx(b.x) + b.w * T / 2, y = sy(b.y) + b.h * T, k = SHAPE[b.k], W = b.w * T * k[0], H = b.h * T * k[1];
+    if (!img(name)) return false;
+    const x = sx(b.x) + b.w * T / 2, y = sy(b.y) + b.h * T, k = TH.shape[b.k], W = b.w * T * k[0], H = b.h * T * k[1];
     cast(ctx, name, x, y - T * .24, W * .9, H, dpr, false, .24);
     P.shadow(ctx, x, y - T * .14, b.w * T * .48, T * .2, .7);
     put(ctx, name, x, y + T * .04, W, H, dpr);
     const t = performance.now() / 1000;
-    if (b.done && (b.k === 'armory' || b.k === 'tc' || b.k === 'hunter')) {
-      if (b.k === 'armory') P.light(ctx, '#ff9a2a', x, y - b.h * T * .3, T * .8, T * .55, .22 + .07 * Math.sin(t * 9 + b.id));
-      if (Math.random() < .045) parts.emit(x + T * (b.k === 'tc' ? -.7 : .55), y - H * (b.k === 'tc' ? .55 : .72), 1, { a: -1.35, spread: .2, v0: T * .35, v1: T * .6, c: ['#d8d2c8', '#bdb6ac'], add: false, alpha: .42, r0: T * .09, r1: T * .14, grow: T * .42, l0: 1.8, l1: 3 });
+    if (TH.glow && b.done) P.light(ctx, TH.glow[b.o === 0 ? 0 : 1], x, y - T * .25, b.w * T * .55, T * .42, .16 + .03 * Math.sin(t * 2 + b.id));
+    if (b.done && (b.k === 'armory' || TH.smoke.includes(b.k))) {
+      if (b.k === 'armory') P.light(ctx, TH.forge, x, y - b.h * T * .3, T * .8, T * .55, .22 + .07 * Math.sin(t * 9 + b.id));
+      if (TH.smoke.includes(b.k) && Math.random() < .045) parts.emit(x + T * (b.k === 'tc' ? -.7 : .55), y - H * (b.k === 'tc' ? .55 : .72), 1, { a: -1.35, spread: .2, v0: T * .35, v1: T * .6, c: ['#d8d2c8', '#bdb6ac'], add: false, alpha: .42, r0: T * .09, r1: T * .14, grow: T * .42, l0: 1.8, l1: 3 });
     }
     return true;
   }
 
   function figure(ctx, u, x, y, h, v) {
-    const name = 'u' + u.k + look(u.o); if (!P.get(name)) return false;
+    const name = 'u' + u.k + look(u.o); if (!img(name)) return false;
     let m = mem.get(u.id);
     if (!m) mem.set(u.id, m = { x: u.x, y: u.y, flip: false, mt: 0 });
     const now = performance.now() / 1000;
@@ -292,6 +333,7 @@
     m.x = u.x; m.y = u.y; m.seen = now; m.o = u.o;
     const bob = now - m.mt < .12 ? Math.abs(Math.sin(now * 10 + u.id + x * .05)) * v.T * .09 : 0;
     P.shadow(ctx, x + h * .12, y - h * .05, h * .24, h * .09, .75);
+    if (TH.halo) P.light(ctx, TH.team[u.o === 0 ? 0 : 1], x, y - h * .42, h * .34, h * .5, TH.halo);      // a rim of team light, so dark armour reads on dark ground
     put(ctx, name, x, y - bob + h * .04, h * 1.5, h * 1.34, v.dpr, m.flip);
     return true;
   }
@@ -306,7 +348,13 @@
       const p = Math.min(1, Math.max(0, 1 - f.t / 7)), x0 = sx(f.x1), y0 = sy(f.y1) - T * .45, x1 = sx(f.x2), y1 = sy(f.y2) - T * .3;
       const x = x0 + (x1 - x0) * p, y = y0 + (y1 - y0) * p - Math.sin(p * Math.PI) * T * .5, a = Math.atan2(y1 - y0, x1 - x0);
       ctx.save(); ctx.translate(x, y); ctx.rotate(a);
-      P.light(ctx, f.o === 0 ? '#7fc8ff' : '#ff6a4a', -T * .22, 0, T * .4, T * .1, .8);
+      const c = TH.team[f.o === 0 ? 0 : 1];
+      if (TH.shot === 'bolt') {              // a bolt of light: bright core, coloured glow, a short trail
+        P.light(ctx, c, -T * .3, 0, T * .62, T * .14, .9); P.light(ctx, c, 0, 0, T * .3, T * .2, .8);
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-T * .3, 0); ctx.lineTo(T * .12, 0); ctx.stroke(); ctx.lineCap = 'butt';
+        ctx.restore(); continue;
+      }
+      P.light(ctx, c, -T * .22, 0, T * .4, T * .1, .8);
       ctx.strokeStyle = '#2e1f0e'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(-T * .36, 0); ctx.lineTo(T * .08, 0); ctx.stroke();
       ctx.fillStyle = '#f2f4f8'; ctx.beginPath(); ctx.moveTo(T * .18, 0); ctx.lineTo(T * .04, -T * .07); ctx.lineTo(T * .04, T * .07); ctx.fill();
       ctx.restore();
@@ -332,7 +380,7 @@
     }
     const living = new Set(); for (const u of g.un) if (u.hp > 0) living.add(u.id);
     for (const [id, m] of mem) if (!living.has(id)) {
-      parts.emit(sx(m.x), sy(m.y), 14, { v0: 15, v1: T * 3, c: m.o === 0 ? ['#9fd0ff', '#3b82f6', '#ffffff'] : ['#ff7a4a', '#c22a1c', '#7a1a12'], r0: T * .07, r1: T * .16, l0: .3, l1: .8 });
+      parts.emit(sx(m.x), sy(m.y), 14, { v0: 15, v1: T * 3, c: TH.puff[m.o === 0 ? 0 : 1], r0: T * .07, r1: T * .16, l0: .3, l1: .8 });
       mem.delete(id);
     }
     // camera moves shift the particles with the map
@@ -348,7 +396,7 @@
       return r(xi, yi) * (1 - U) * (1 - V) + r(xi + 1, yi) * U * (1 - V) + r(xi, yi + 1) * (1 - U) * V + r(xi + 1, yi + 1) * U * V; };
     for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
       const n = wrap(x / 64, y / 64, 4, 5) * .65 + wrap(x / 24, y / 24, 256 / 24 | 0, 6) * .35, i = (y * 256 + x) * 4;
-      d[i] = 8; d[i + 1] = 20; d[i + 2] = 46; d[i + 3] = smooth(.52, .72, n) * 255;
+      d[i] = TH.cloud[0]; d[i + 1] = TH.cloud[1]; d[i + 2] = TH.cloud[2]; d[i + 3] = smooth(.52, .72, n) * 255;
     }
     g.putImageData(im, 0, 0); return c;
   }
@@ -356,14 +404,15 @@
     const { T, sx, sy } = v, now = performance.now() / 1000, N = g.N;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (g.ter[y * N + x] === S.WATER) {
       const h = rnd(x, y, 120), k = Math.sin(now * 1.6 + h * 40);
-      if (k > .72) { const a = (k - .72) * 2.6, px = sx(x + .2 + rnd(x, y, 121) * .6), py = sy(y + .2 + rnd(x, y, 122) * .6); ctx.strokeStyle = `rgba(230,252,255,${a * .6})`; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(px - T * .14 * a, py); ctx.lineTo(px + T * .14 * a, py); ctx.stroke(); }
+      if (k > .72) { const a = (k - .72) * 2.6, px = sx(x + .2 + rnd(x, y, 121) * .6), py = sy(y + .2 + rnd(x, y, 122) * .6); ctx.strokeStyle = `rgba(${TH.ripple},${a * .6})`; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(px - T * .14 * a, py); ctx.lineTo(px + T * .14 * a, py); ctx.stroke(); }
     }
-    if (!clouds) clouds = cloudTile();
+    if (!clouds || clouds.th !== TH) { clouds = cloudTile(); clouds.th = TH; }
     const S2 = T * 26, ox = ((sx(0) + now * T * .35) % S2 + S2) % S2, oy = ((sy(0) + now * T * .14) % S2 + S2) % S2;
-    ctx.save(); ctx.globalAlpha = .2; ctx.translate(ox, oy); ctx.scale(S2 / 256, S2 / 256);       // one seamless repeating fill
+    ctx.save(); ctx.globalAlpha = TH.clouds; ctx.translate(ox, oy); ctx.scale(S2 / 256, S2 / 256);       // one seamless repeating fill
     ctx.fillStyle = ctx.createPattern(clouds, 'repeat'); ctx.fillRect(-ox * 256 / S2, -oy * 256 / S2, CW * 256 / S2, CHt * 256 / S2);
     ctx.restore();
-    if (birds.length < 1 && Math.random() < .004) { const y = Math.random() * CHt * .8, n = 3 + (Math.random() * 4 | 0); birds.push({ x: -30, y, v: 38 + Math.random() * 20, n }); }
+    air(ctx, now, CW, CHt);
+    if (TH.birds && birds.length < 1 && Math.random() < .004) { const y = Math.random() * CHt * .8, n = 3 + (Math.random() * 4 | 0); birds.push({ x: -30, y, v: 38 + Math.random() * 20, n }); }
     for (let i = birds.length; i--;) {
       const b = birds[i]; b.x += b.v / 60; b.y -= b.v / 260;
       if (b.x > CW + 80) { birds.splice(i, 1); continue; }
@@ -373,14 +422,54 @@
         ctx.strokeStyle = '#f4f1e8'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x - w, y - f); ctx.quadraticCurveTo(x - 1, y - 1, x, y + 1); ctx.quadraticCurveTo(x + 1, y - 1, x + w, y - f); ctx.stroke();
       }
     }
-    if (gkey !== CW + 'x' + CHt) {
-      gkey = CW + 'x' + CHt; grade = document.createElement('canvas'); grade.width = CW; grade.height = CHt; const c = grade.getContext('2d');
-      const sun = c.createLinearGradient(0, 0, CW, CHt); sun.addColorStop(0, 'rgba(255,214,120,.20)'); sun.addColorStop(.45, 'rgba(255,214,120,.04)'); sun.addColorStop(1, 'rgba(30,40,110,.16)');
+    if (gkey !== CW + 'x' + CHt + TH.dir) {
+      gkey = CW + 'x' + CHt + TH.dir; grade = document.createElement('canvas'); grade.width = CW; grade.height = CHt; const c = grade.getContext('2d');
+      const sun = c.createLinearGradient(0, 0, CW, CHt); for (const [at, col] of TH.grade) sun.addColorStop(at, col);
       c.fillStyle = sun; c.fillRect(0, 0, CW, CHt);
-      const vg = c.createRadialGradient(CW / 2, CHt / 2, Math.min(CW, CHt) * .45, CW / 2, CHt / 2, Math.hypot(CW, CHt) * .58); vg.addColorStop(0, 'rgba(10,8,20,0)'); vg.addColorStop(1, 'rgba(10,8,20,.46)');
+      const vg = c.createRadialGradient(CW / 2, CHt / 2, Math.min(CW, CHt) * .45, CW / 2, CHt / 2, Math.hypot(CW, CHt) * .58); vg.addColorStop(0, TH.vignette.replace(/[\d.]+\)$/, '0)')); vg.addColorStop(1, TH.vignette);
       c.fillStyle = vg; c.fillRect(0, 0, CW, CHt);
     }
     ctx.drawImage(grade, 0, 0, CW, CHt);
   }
-  root.Painted = { load, ready, terrain, scene, building, figure, mark, shots, effects, weather };
+  // things in the air, drawn over the whole view: drifting blossom and leaves, glowing motes, patrol drones
+  const flakes = [], motes = [], drones = [];
+  let airT = 0;
+  function air(ctx, now, CW, CHt) {
+    const dt = Math.min(.05, Math.max(0, now - airT)) || .016; airT = now;
+    const d = TH.drift, m = TH.motes;
+    if (d) {
+      while (flakes.length < d.n) flakes.push({ x: Math.random() * CW, y: Math.random() * CHt, v: 10 + Math.random() * 16, s: 1.6 + Math.random() * 2.2, p: Math.random() * 6.3, leaf: !!d.leaf && Math.random() < .3 });
+      flakes.length = d.n;
+      ctx.save();
+      for (const f of flakes) {
+        f.p += dt * 1.7; f.x += (f.v * .9 + Math.sin(f.p) * 9) * dt; f.y += (f.v * .55 + Math.cos(f.p * .7) * 5) * dt;
+        if (f.x > CW + 10 || f.y > CHt + 10) { f.x = Math.random() < .5 ? -8 : Math.random() * CW; f.y = f.x < 0 ? Math.random() * CHt : -8; }
+        const c = (f.leaf && d.leaf) || d.c; ctx.fillStyle = c[(f.s * 10 | 0) % c.length]; ctx.globalAlpha = .85;
+        ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.p); ctx.scale(1, .45 + .4 * Math.abs(Math.sin(f.p * 1.3)));
+        ctx.beginPath(); ctx.ellipse(0, 0, f.s * (f.leaf ? 1.4 : 1), f.s * .7, 0, 0, 6.3); ctx.fill(); ctx.restore();
+      }
+      ctx.restore();
+    } else flakes.length = 0;
+    if (m) {
+      while (motes.length < m.n) motes.push({ x: Math.random() * CW, y: Math.random() * CHt, a: Math.random() * 6.3, v: 4 + Math.random() * 8, c: m.c[Math.random() * m.c.length | 0], p: Math.random() * 6.3 });
+      motes.length = m.n;
+      for (const q of motes) {
+        q.a += (Math.random() - .5) * dt * 2; q.x += Math.cos(q.a) * q.v * dt; q.y += Math.sin(q.a) * q.v * dt - 3 * dt; q.p += dt * 2.4;
+        if (q.x < -10 || q.y < -10 || q.x > CW + 10 || q.y > CHt + 10) { q.x = Math.random() * CW; q.y = Math.random() * CHt; }
+        P.light(ctx, q.c, q.x, q.y, 3.2, 3.2, .35 + .35 * Math.sin(q.p));
+      }
+    } else motes.length = 0;
+    if (TH.drones) {
+      if (drones.length < 2 && Math.random() < .006) { const l = Math.random() < .5; drones.push({ x: l ? -20 : CW + 20, y: CHt * (.1 + Math.random() * .7), v: (l ? 1 : -1) * (30 + Math.random() * 18), t: Math.random() * 6 }); }
+      for (let i = drones.length; i--;) {
+        const q = drones[i]; q.x += q.v * dt; q.t += dt; q.y += Math.sin(q.t * 1.3) * 4 * dt;
+        if (q.x < -40 || q.x > CW + 40) { drones.splice(i, 1); continue; }
+        ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(q.x + 16, q.y + 40, 7, 3, 0, 0, 6.3); ctx.fill();
+        ctx.fillStyle = '#1a2230'; ctx.beginPath(); ctx.moveTo(q.x - 8, q.y); ctx.lineTo(q.x, q.y - 3); ctx.lineTo(q.x + 8, q.y); ctx.lineTo(q.x, q.y + 3); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#8fa4b8'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(q.x - 9, q.y - 2); ctx.lineTo(q.x + 9, q.y - 2); ctx.stroke();
+        P.light(ctx, Math.sin(q.t * 6) > 0 ? '#ff3a5a' : '#5ff3ff', q.x + (q.v > 0 ? 7 : -7), q.y, 5, 5, .9);
+      }
+    } else drones.length = 0;
+  }
+  root.Painted = { has, load, ready, terrain, scene, building, figure, mark, shots, effects, weather };
 })(window);

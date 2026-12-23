@@ -106,6 +106,50 @@
   body[data-art=painted] .btn.go small { color:#e6efff; }
   body[data-art=painted] #panel .ttl { text-shadow:0 1px 3px #000; }
   body[data-art=painted] #toast div { background:rgba(46,29,13,.92); border-color:#e0b870; }
+  /* Samurai style: black lacquer, vermilion and gold */
+  body[data-art=samurai] { --text:#fbeee6; --muted:#d8b9a0; --gold:#ffcf6e; background:#120709; }
+  body[data-art=samurai] #topbar { background:#120709; }
+  body[data-art=samurai] #app { background:linear-gradient(#120709a0,#120709c0),#120709 url(assets/samurai/wood.webp) center/cover; }
+  body[data-art=samurai] #hud { background:linear-gradient(#2a0d10ee,#120608ee); border:1px solid #c99a48; border-radius:4px; padding:3px 4px; margin-bottom:4px; box-shadow:inset 0 0 0 1px #7a1018,0 2px 6px #0008; text-shadow:0 1px 2px #000; }
+  body[data-art=samurai] #res { gap:7px; font-size:13px; flex-wrap:nowrap; }
+  body[data-art=samurai] #res span { gap:2px; }
+  body[data-art=samurai] #tm { min-width:66px; }
+  body[data-art=samurai] #wrap { border:2px solid #c99a48; border-radius:3px; box-shadow:0 0 0 2px #7a1018,0 3px 12px #000a; }
+  body[data-art=samurai] .ib, body[data-art=samurai] #zoom button { background:radial-gradient(#4a1418,#1a0709); border:1px solid #e0b870; color:#ffeab5; box-shadow:0 0 0 2px #120608,0 2px 5px #0009; }
+  body[data-art=samurai] #mini { border:2px solid #e0b870; border-radius:3px; box-shadow:0 0 0 2px #7a1018,0 3px 10px #000b; }
+  body[data-art=samurai] .btn, body[data-art=samurai] .chip { background:linear-gradient(#38161c,#140709); color:#fbeee6; border:1px solid #b98a46; border-radius:4px; box-shadow:inset 0 1px 0 #ffd98a33,0 2px 5px #0009; }
+  body[data-art=samurai] .chip { border-radius:14px; }
+  body[data-art=samurai] .btn small, body[data-art=samurai] .chip.empty { color:#d3b3a0; }
+  body[data-art=samurai] .chip.empty { opacity:.6; }
+  body[data-art=samurai] .btn .rc { color:#fbeee6; }
+  body[data-art=samurai] .btn .rc.no, body[data-art=samurai] .btn.red { color:#ff8a7a; }
+  body[data-art=samurai] .btn.act, body[data-art=samurai] .chip.on { border-color:#ffe2a0; background:linear-gradient(#c3242c,#7a1018); color:#fff3e4; box-shadow:0 0 10px #ff6a5a88; }
+  body[data-art=samurai] .btn.go { background:linear-gradient(#2f4fa0,#16285a); color:#fff; border-color:#e0b870; }
+  body[data-art=samurai] .btn.go small { color:#e6efff; }
+  body[data-art=samurai] #panel .ttl { font-family:'Shippori Mincho B1','Hiragino Mincho ProN','Yu Mincho',Georgia,serif; color:#ffeab5; text-shadow:0 1px 3px #000; letter-spacing:.5px; }
+  body[data-art=samurai] #toast div { background:rgba(26,8,10,.92); border-color:#c99a48; }
+  /* Future samurai style: night glass, cyan light and a crimson edge */
+  body[data-art=future] { --text:#e6fdff; --muted:#86c6d2; --gold:#5ff3ff; background:#03060e; }
+  body[data-art=future] #topbar { background:#03060e; }
+  body[data-art=future] #app { background:#03060e url(assets/future/wood.webp) center/cover; }
+  body[data-art=future] #hud { background:linear-gradient(#0a1a2aee,#040a14ee); border:1px solid #2fd0e0; border-radius:2px 12px 2px 12px; padding:3px 4px; margin-bottom:4px; box-shadow:0 0 10px #2fd0e055,inset 0 0 12px #2fd0e022; text-shadow:0 0 6px #2fd0e088,0 1px 2px #000; }
+  body[data-art=future] #res { gap:7px; font-size:13px; flex-wrap:nowrap; }
+  body[data-art=future] #res span { gap:2px; }
+  body[data-art=future] #tm { min-width:66px; }
+  body[data-art=future] #wrap { border:1px solid #2fd0e0; border-radius:2px 14px 2px 14px; box-shadow:0 0 0 1px #03060e,0 0 14px #2fd0e066; }
+  body[data-art=future] .ib, body[data-art=future] #zoom button { background:radial-gradient(#0e2c3c,#050c16); border:1px solid #5ff3ff; color:#e6fdff; box-shadow:0 0 8px #2fd0e077; }
+  body[data-art=future] #mini { border:1px solid #5ff3ff; border-radius:2px 10px 2px 10px; box-shadow:0 0 10px #2fd0e077; filter:brightness(.8) saturate(.85); }
+  body[data-art=future] .btn, body[data-art=future] .chip { background:linear-gradient(#0c1e2e,#050b15); color:#e6fdff; border:1px solid #2a7f92; border-radius:2px 10px 2px 10px; box-shadow:inset 0 1px 0 #5ff3ff22,0 2px 5px #0009; }
+  body[data-art=future] .btn small, body[data-art=future] .chip.empty { color:#86c6d2; }
+  body[data-art=future] .chip.empty { opacity:.6; }
+  body[data-art=future] .btn .rc { color:#e6fdff; }
+  body[data-art=future] .btn .rc.no, body[data-art=future] .btn.red { color:#ff6a85; }
+  body[data-art=future] .btn.act, body[data-art=future] .chip.on { border-color:#5ff3ff; background:linear-gradient(#0f4a5c,#08222e); color:#ffffff; box-shadow:0 0 12px #5ff3ffaa,inset 0 0 8px #5ff3ff44; }
+  body[data-art=future] .btn.go { background:linear-gradient(#b0123a,#5a0820); color:#fff; border-color:#ff5a7a; box-shadow:0 0 10px #ff2a4a77; }
+  body[data-art=future] .btn.go small { color:#ffd6de; }
+  body[data-art=future] #panel .ttl { color:#bffaff; text-transform:uppercase; letter-spacing:1.5px; font-size:13px; text-shadow:0 0 8px #2fd0e0aa; }
+  body[data-art=future] #panel .ttl small { text-transform:none; letter-spacing:0; color:var(--muted); text-shadow:none; }
+  body[data-art=future] #toast div { background:rgba(4,10,20,.92); border-color:#2fd0e0; box-shadow:0 0 8px #2fd0e055; }
 </style>
 </head>
 <body>
@@ -133,13 +177,13 @@
   const cv = document.getElementById('c'), ctx = cv.getContext('2d'), mini = document.getElementById('mini'), mctx = mini.getContext('2d');
   const panel = document.getElementById('panel'), wrap = document.getElementById('wrap');
   let T = innerWidth < 700 ? 26 : 32, CW = 0, CH = 0, dpr = 1;
-  // Art style (render only): painted (default) or classic (flat drawings).
-  const STYLES = { painted: 'Painted', classic: 'Classic' };
+  // Art style (render only): painted (default), the two samurai looks of the same painted renderer, or classic (flat drawings).
+  const STYLES = { painted: 'Painted', samurai: 'Samurai', future: 'Future samurai', classic: 'Classic' };
   let theme = (() => { try { const v = localStorage.getItem('settlers-theme'); return STYLES[v] ? v : 'painted'; } catch (e) { return 'painted'; } })();
-  let painted = false;               // set per frame: the painted style is chosen and its pictures are there
-  if (theme === 'painted') Painted.load();
+  let painted = false;               // set per frame: a painted look is chosen and its pictures are there
+  if (Painted.has(theme)) Painted.load(theme);
   document.body.dataset.art = theme;
-  function setTheme(v) { theme = STYLES[v] ? v : 'painted'; document.body.dataset.art = theme; try { localStorage.setItem('settlers-theme', theme); } catch (e) {} if (theme === 'painted') Painted.load(); if (g) draw(); }
+  function setTheme(v) { theme = STYLES[v] ? v : 'painted'; document.body.dataset.art = theme; try { localStorage.setItem('settlers-theme', theme); } catch (e) {} if (Painted.has(theme)) Painted.load(theme); if (g) draw(); }
   const view = () => ({ T, sx, sy, dpr, BT, hash });
   const cam = { x: 20, y: 20 };
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
@@ -750,7 +794,7 @@
     if (!g) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#0b1017'; ctx.fillRect(0, 0, CW, CH);
-    painted = theme === 'painted' && Painted.ready();
+    painted = Painted.has(theme) && Painted.ready(theme);
     const N = g.N, x0 = Math.max(0, Math.floor(cam.x - CW / T / 2) - 1), x1 = Math.min(N - 1, Math.ceil(cam.x + CW / T / 2) + 1), y0 = Math.max(0, Math.floor(cam.y - CH / T / 2) - 1), y1 = Math.min(N - 1, Math.ceil(cam.y + CH / T / 2) + 1);
     drawTerrain(x0, y0, x1, y1);
     // carrier reach rings
@@ -851,7 +895,7 @@
   g = S.newGame({ difficulty, size: mapSize });
   centerOn(g.tcs[0].cx, g.tcs[0].cy); renderPanel(true);
   GameUI.init({
-    video: { label: 'Art style', def: 'painted', hint: 'Painted: a painted landscape with forests, cliffs and weather. Classic: flat drawings.', styles: Object.keys(STYLES).map(k => ({ v: k, l: STYLES[k] })), get: () => theme, set: setTheme },
+    video: { label: 'Art style', def: 'painted', hint: 'Painted: a painted landscape with forests, cliffs and weather. Samurai: feudal Japan in autumn light. Future samurai: neon-lit Japan at twilight. Classic: flat drawings.', styles: Object.keys(STYLES).map(k => ({ v: k, l: STYLES[k] })), get: () => theme, set: setTheme },
     title: 'Conquering Settlers', version: S.VERSION + ' \u00b7 conquering settlers', keyPrefix: 'settlers-',
     replayHint: 'Paste a replay code (' + S.CODE + '.\u2026)', quitKeepsGame: true, onQuit: saveGame, beforeWipe: () => { noSave = true; clearSave(); },
     restartHint: 'Reloads the app, keeps your progress',
