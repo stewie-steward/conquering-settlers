@@ -1,14 +1,18 @@
-/* "Painted" art style: painted terrain and rendered miniatures. Render-only, reads the game state and never changes it. */
+/* "Painted" art style: a blended, painted landscape with forests, cliffs and weather. Render-only, reads the game state and never changes it. */
 (function (root) {
   const P = root.Paint;
   const BK = ['tc', 'tower', 'timber', 'miner', 'hunter', 'forester', 'store', 'barracks', 'archery', 'armory'];
-  const names = ['grass', 'water', 'tree1', 'tree2', 'tree3', 'sap', 'rock', 'ore'];
+  const TEX = ['grass', 'grass2', 'meadow', 'forest', 'dirt', 'sand', 'gravel', 'water'];
+  const TREES = ['oak', 'beech', 'linden', 'birch', 'pine', 'pines'], CRAGS = ['crag1', 'crag2', 'crag3'];
+  const PROPS = [...TREES, ...CRAGS, 'boulder1', 'boulder2', 'ore1', 'ore2', 'sap', 'bush1', 'bush2', 'fern', 'tuft', 'flowers1', 'flowers2', 'stump', 'log', 'shrooms', 'pebbles'];
+  const names = [...TEX.map(t => 'g_' + t), ...PROPS];
   for (const t of ['p', 'e']) { for (const k of BK) names.push(k + '_' + t); for (const k of 'wcsak') names.push('u' + k + '_' + t); }
+  const DIR = 'assets/painted/';
   let loading = false, last = 0, lastGame = null;
-  const parts = P.Particles(500), cache = new Map(), mem = new Map(), bmem = new Map();
+  const parts = P.Particles(500), cache = new Map(), black = new Map(), mem = new Map(), bmem = new Map();
 
-  const load = () => { if (!loading) { loading = true; P.load('assets/painted/', names); } };
-  const ready = () => { load(); return !!(P.get('grass') && P.get('tree1') && P.get('tc_p') && P.get('uw_p')); };
+  const load = () => { if (!loading) { loading = true; P.load(DIR, names); } };
+  const ready = () => { load(); return TEX.every(t => P.get('g_' + t)) && !!(P.get('oak') && P.get('crag1') && P.get('tc_p') && P.get('uw_p')); };
 
   // a picture scaled once to the size it is drawn at (sharper and much cheaper than scaling every frame)
   function scaled(name, maxW, maxH, dpr) {
@@ -19,7 +23,8 @@
       let src = im, sw = im.width, sh = im.height;
       while (sw > w * 2) { const c = document.createElement('canvas'); c.width = sw >> 1; c.height = sh >> 1; c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); src = c; sw = c.width; sh = c.height; }
       e = document.createElement('canvas'); e.width = w; e.height = h; const g = e.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, w, h);
-      if (cache.size > 600) cache.clear();
+      e.key = key;
+      if (cache.size > 700) { cache.clear(); black.clear(); }
       cache.set(key, e);
     }
     return e;
@@ -31,73 +36,253 @@
     if (flip) { ctx.save(); ctx.translate(x, y); ctx.scale(-1, 1); ctx.drawImage(c, -w / 2, -h, w, h); ctx.restore(); } else ctx.drawImage(c, x - w / 2, y - h, w, h);
     return h;
   }
+  // the long shadow of a standing picture: its black outline, laid on the ground towards the upper right
+  function cast(ctx, name, x, y, maxW, maxH, dpr, flip, alpha) {
+    const c = scaled(name, maxW, maxH, dpr); if (!c) return;
+    let s = black.get(c.key);
+    if (!s) {
+      s = document.createElement('canvas'); s.width = c.width; s.height = c.height;
+      const g = s.getContext('2d'); g.drawImage(c, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#0a1430'; g.fillRect(0, 0, c.width, c.height);
+      black.set(c.key, s);
+    }
+    const w = c.width / dpr, h = c.height / dpr;
+    ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(x, y); ctx.transform(1, 0, -.42, .26, 0, 0); if (flip) ctx.scale(-1, 1); ctx.drawImage(s, -w / 2, -h, w, h); ctx.restore();
+  }
 
-  // The ground is painted in blocks of 8 x 8 tiles and kept: a frame only copies the blocks in view.
-  const CH = 8, ground = new Map();
-  function paintBlock(g, S, v, bx, by) {
-    const { T, hash, dpr } = v, N = g.N, ter = g.ter, c = document.createElement('canvas');
-    c.width = c.height = Math.ceil(CH * T * dpr) + 1;
-    const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const ox = bx * CH, oy = by * CH, sx = x => (x - ox) * T, sy = y => (y - oy) * T;
-    const x0 = Math.max(0, ox - 2), y0 = Math.max(0, oy - 2), x1 = Math.min(N - 1, ox + CH + 1), y1 = Math.min(N - 1, oy + CH + 1);
-    const pat = (name, tiles) => { const p = ctx.createPattern(P.get(name), 'repeat'); if (p.setTransform && window.DOMMatrix) p.setTransform(new DOMMatrix([T * tiles / 512, 0, 0, T * tiles / 512, sx(0), sy(0)])); return p; };
-    ctx.fillStyle = pat('grass', 9); ctx.fillRect(0, 0, CH * T + 1, CH * T + 1);
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const h = hash((y * N + x) * 7 + 3); if (h < .05) P.shadow(ctx, sx(x), sy(y), T * 2.2, T * 1.7, .1 + h * 2); }
-    ctx.fillStyle = 'rgba(120,108,92,.62)'; ctx.beginPath();
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const t = ter[y * N + x]; if (t === S.ROCK || t === S.ORE) { const px = sx(x) + T / 2, py = sy(y) + T / 2; ctx.moveTo(px + T * .72, py); ctx.arc(px, py, T * .72, 0, 6.3); } }
-    ctx.fill();
-    const wet = [];
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (ter[y * N + x] === S.WATER) wet.push([sx(x) + T / 2, sy(y) + T / 2]);
-    if (wet.length) {
-      const shape = r => { ctx.beginPath(); for (const [px, py] of wet) { ctx.moveTo(px + r, py); ctx.arc(px, py, r, 0, 6.3); } };
-      ctx.fillStyle = 'rgba(70,90,30,.28)'; shape(T * .95); ctx.fill();
-      ctx.fillStyle = '#9c8a5a'; shape(T * .76); ctx.fill();
-      ctx.fillStyle = pat('water', 6); shape(T * .69); ctx.fill();
+  // ---------- value noise for soft, irregular borders ----------
+  const rnd = (x, y, s) => { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s, 1442695041); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  function noise(x, y, s) {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    const a = rnd(xi, yi, s), b = rnd(xi + 1, yi, s), c = rnd(xi, yi + 1, s), d = rnd(xi + 1, yi + 1, s);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  }
+  const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+  // ---------- the ground, painted in blocks of 8 x 8 tiles at a fixed resolution and kept ----------
+  const CH = 8, TP = 40, ground = new Map(), texes = new Map();
+  let tmp = null, msk = null;
+  function paths(g) {
+    // worn tracks from every finished building to its town centre (only looks, the game knows nothing about them)
+    const tcs = g.bl.filter(b => !b.dead && b.k === 'tc'), out = [];
+    for (const b of g.bl) {
+      if (b.dead || b.k === 'tc' || !b.done) continue;
+      let t = null, best = 1e9; for (const c of tcs) if (c.o === b.o) { const d = Math.hypot(c.cx - b.cx, c.cy - b.cy); if (d < best) { best = d; t = c; } }
+      if (!t || best > 16) continue;
+      const x0 = b.cx, y0 = b.y + b.h + .25, x1 = t.cx, y1 = t.y + t.h + .2, L = Math.hypot(x1 - x0, y1 - y0), bend = (rnd(b.x, b.y, 7) - .5) * L * .45;
+      const mx = (x0 + x1) / 2 - (y1 - y0) / (L || 1) * bend, my = (y0 + y1) / 2 + (x1 - x0) / (L || 1) * bend, pts = [], n = Math.max(3, Math.round(L * 1.2));
+      for (let i = 0; i <= n; i++) { const k = i / n, a = 1 - k; pts.push([a * a * x0 + 2 * a * k * mx + k * k * x1, a * a * y0 + 2 * a * k * my + k * k * y1]); }
+      out.push(pts);
+    }
+    return out;
+  }
+  function segDist(px, py, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], k = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(px - a[0] - dx * k, py - a[1] - dy * k); }
+
+  function paintBlock(g, S, bx, by, roads) {
+    const N = g.N, ter = g.ter, size = CH * TP, c = document.createElement('canvas'); c.width = c.height = size;
+    const ctx = c.getContext('2d'), ox = bx * CH, oy = by * CH;
+    if (!tmp) { tmp = document.createElement('canvas'); tmp.width = tmp.height = size; msk = document.createElement('canvas'); }
+    const tctx = tmp.getContext('2d');
+    const at = (x, y) => ter[Math.max(0, Math.min(N - 1, y)) * N + Math.max(0, Math.min(N - 1, x))];
+    // share of a terrain around a point (tile coordinates), smooth between tile centres
+    const field = (wx, wy, is) => { const fx = wx - .5, fy = wy - .5, x = Math.floor(fx), y = Math.floor(fy), u = fx - x, v = fy - y;
+      return (is(at(x, y)) * (1 - u) + is(at(x + 1, y)) * u) * (1 - v) + (is(at(x, y + 1)) * (1 - u) + is(at(x + 1, y + 1)) * u) * v; };
+    // a texture scaled once to block pixels, so filling with it needs no resampling
+    const texture = (tex, tiles) => { const k = tex + tiles; let t = texes.get(k);
+      if (!t) { t = document.createElement('canvas'); t.width = t.height = TP * tiles; t.getContext('2d').drawImage(P.get('g_' + tex), 0, 0, t.width, t.height); texes.set(k, t); }
+      return t; };
+    const fill = (c2, tex, tiles, x, y, w, h) => { const t = texture(tex, tiles), dx = -((ox * TP) % t.width), dy = -((oy * TP) % t.height);
+      c2.save(); c2.translate(dx, dy); c2.fillStyle = c2.createPattern(t, 'repeat'); c2.fillRect(x - dx, y - dy, w, h); c2.restore(); };
+    // a mask at R samples per tile: px(x, y) in tile coordinates returns [r, g, b, a] or null
+    function mask(px, R) {
+      const M = CH * R + 2; msk.width = msk.height = M;
+      const m = msk.getContext('2d'), im = m.createImageData(M, M), d = im.data; let i0 = M, i1 = -1, j0 = M, j1 = -1;
+      for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+        const q = px(ox + (i - .5) / R, oy + (j - .5) / R); if (!q || q[3] <= .004) continue;
+        const k = (j * M + i) * 4; d[k] = q[0]; d[k + 1] = q[1]; d[k + 2] = q[2]; d[k + 3] = q[3] >= 1 ? 255 : q[3] * 255 | 0;
+        if (i < i0) i0 = i; if (i > i1) i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j;
+      }
+      if (i1 < 0) return null;
+      m.putImageData(im, 0, 0);
+      const k = TP / R, x = Math.max(0, Math.floor((i0 - 2) * k)), y = Math.max(0, Math.floor((j0 - 2) * k));
+      return { draw: c2 => c2.drawImage(msk, -k, -k, M * k, M * k), x, y, w: Math.min(size, Math.ceil((i1 + 1) * k)) - x, h: Math.min(size, Math.ceil((j1 + 1) * k)) - y };
+    }
+    // lay one texture over the block, where alpha(x, y) says so
+    function layer(tex, tiles, alpha, res) {
+      const b = mask((x, y) => { const a = alpha(x, y); return a > .004 ? [0, 0, 0, a] : null; }, res || 8);
+      if (!b || b.w <= 0 || b.h <= 0) return;
+      tctx.globalCompositeOperation = 'source-over'; tctx.clearRect(b.x, b.y, b.w, b.h);
+      tctx.save(); tctx.beginPath(); tctx.rect(b.x, b.y, b.w, b.h); tctx.clip(); b.draw(tctx);
+      tctx.globalCompositeOperation = 'source-in'; fill(tctx, tex, tiles, b.x, b.y, b.w, b.h); tctx.restore();
+      ctx.drawImage(tmp, b.x, b.y, b.w, b.h, b.x, b.y, b.w, b.h);
+    }
+    // a plain colour wash
+    function tint(px, res) { const b = mask(px, res || 8); if (b) b.draw(ctx); }
+    const flat = (rgb, alpha, res) => tint((x, y) => { const a = alpha(x, y); return a > .004 ? [rgb[0], rgb[1], rgb[2], a] : null; }, res);
+    // put colour q over colour p (both [r, g, b, a])
+    const over = (p, rgb, a) => { if (a <= .004) return p; if (!p) return [rgb[0], rgb[1], rgb[2], a]; const o = a + p[3] * (1 - a), k = p[3] * (1 - a); return [(rgb[0] * a + p[0] * k) / o, (rgb[1] * a + p[1] * k) / o, (rgb[2] * a + p[2] * k) / o, o]; };
+    const wob = (x, y, s, amp) => [x + (noise(x * 1.4, y * 1.4, s) - .5) * amp, y + (noise(x * 1.4, y * 1.4, s + 1) - .5) * amp];
+    const around = (is, r) => { for (let y = oy - r; y < oy + CH + r; y++) for (let x = ox - r; x < ox + CH + r; x++) if (is(at(x, y))) return true; return false; };
+
+    ctx.fillStyle = '#5d8f35'; ctx.fillRect(0, 0, size, size);
+    fill(ctx, 'grass', 6, 0, 0, size, size);
+    layer('grass2', 5, (x, y) => smooth(.52, .68, noise(x / 6.5, y / 6.5, 11) * .75 + noise(x / 2, y / 2, 12) * .25) * .95);
+    layer('meadow', 6, (x, y) => smooth(.6, .76, noise(x / 8, y / 8, 21) * .75 + noise(x / 2.2, y / 2.2, 22) * .25) * .9);
+    flat([255, 246, 176], (x, y) => smooth(.55, .85, noise(x / 11, y / 11, 31)) * .1, 2);
+    flat([4, 36, 12], (x, y) => smooth(.55, .85, noise(x / 9, y / 9, 33)) * .16, 2);
+
+    const isWood = t => +(t === S.TREE || t === S.SAP), isStone = t => +(t === S.ROCK || t === S.ORE), isWet = t => +(t === S.WATER);
+    if (around(isWood, 2)) {
+      flat([11, 42, 18], (x, y) => { const [a, b] = wob(x, y, 40, .9); return smooth(.05, .7, field(a, b, isWood)) * .45; }, 5);
+      layer('forest', 4, (x, y) => { const [a, b] = wob(x, y, 41, 1.1); return smooth(.3, .62, field(a, b, isWood)) * .92; });
+    }
+    // trampled earth: around buildings and along the tracks between them
+    const near = g.bl.filter(b => !b.dead && b.x < ox + CH + 3 && b.x + b.w > ox - 3 && b.y < oy + CH + 3 && b.y + b.h > oy - 3);
+    const segs = []; for (const pts of roads) for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; if (Math.max(a[0], b[0]) > ox - 1 && Math.min(a[0], b[0]) < ox + CH + 1 && Math.max(a[1], b[1]) > oy - 1 && Math.min(a[1], b[1]) < oy + CH + 1) segs.push([a, b]); }
+    if (near.length || segs.length) layer('dirt', 4, (x, y) => {
+      const n = (noise(x * 2.3, y * 2.3, 51) - .5) * .55; let v = 0;
+      for (const b of near) { const dx = (x - b.cx) / (b.w * .72 + .25), dy = (y - (b.y + b.h * .75)) / (b.h * .5 + .35); v = Math.max(v, smooth(1.25, .7, Math.hypot(dx, dy) + n)); }
+      for (const s of segs) if (v < 1) v = Math.max(v, smooth(.62, .18, segDist(x, y, s[0], s[1]) + n * .8) * .93);
+      return v;
+    }, 10);
+    if (around(isStone, 2)) {
+      flat([14, 18, 8], (x, y) => { const [a, b] = wob(x, y, 60, .9); return smooth(.04, .6, field(a, b, isStone)) * .4; }, 5);
+      layer('gravel', 4, (x, y) => { const [a, b] = wob(x, y, 61, 1.1); return smooth(.28, .55, field(a, b, isStone)); });
+    }
+    if (around(isWet, 2)) {
+      const seen = new Map(), wf = (x, y) => { const k = Math.round(x * 24) * 100000 + Math.round(y * 24); let f = seen.get(k); if (f === undefined) { const [a, b] = wob(x, y, 70, .85); seen.set(k, f = field(a, b, isWet)); } return f; };
+      flat([30, 58, 18], (x, y) => smooth(.02, .22, wf(x, y)) * .35, 6);
+      layer('sand', 4, (x, y) => smooth(.14, .3, wf(x, y)), 12);
+      flat([58, 42, 16], (x, y) => { const f = wf(x, y); return smooth(.36, .46, f) * (1 - smooth(.47, .5, f)) * .55; }, 12);
+      layer('water', 5, (x, y) => smooth(.46, .52, wf(x, y)), 12);
+      tint((x, y) => {                 // turquoise shallows, a line of foam, dark depths
+        const f = wf(x, y); if (f < .45) return null;
+        let q = over(null, [127, 224, 216], smooth(.46, .52, f) * (1 - smooth(.6, .92, f)) * .42);
+        q = over(q, [233, 251, 255], smooth(.47, .5, f) * (1 - smooth(.53, .58, f)) * (.35 + noise(x * 4, y * 4, 71) * .6));
+        if (f > .6) { let d = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) d += field(x + dx * .9, y + dy * .9, isWet); q = over(q, [2, 24, 44], smooth(.82, 1, d / 9) * .42 * smooth(.6, .8, f)); }
+        return q;
+      }, 12);
+    }
+
+    // little things in the grass, then the shadows of woods and rocks
+    const occ = (x, y) => g.occ[y * N + x];
+    for (let y = oy - 1; y <= oy + CH; y++) for (let x = ox - 1; x <= ox + CH; x++) {
+      if (x < 0 || y < 0 || x >= N || y >= N || ter[y * N + x] !== S.GRASS || occ(x, y)) continue;
+      const px = (x - ox + .15 + rnd(x, y, 80) * .7) * TP, py = (y - oy + .35 + rnd(x, y, 81) * .65) * TP, r = rnd(x, y, 82), flip = rnd(x, y, 83) < .5;
+      const edge = isWood(at(x - 1, y)) || isWood(at(x + 1, y)) || isWood(at(x, y - 1)) || isWood(at(x, y + 1)), shore = isWet(at(x - 1, y)) || isWet(at(x + 1, y)) || isWet(at(x, y - 1)) || isWet(at(x, y + 1));
+      const deco = (n, w, h) => { P.shadow(ctx, px + w * .1, py - h * .08, w * .34, h * .12, .45); put(ctx, n, px, py, w, h, 1, flip); };
+      if (edge && r < .45) deco(r < .15 ? 'bush1' : r < .22 ? 'bush2' : r < .36 ? 'fern' : r < .4 ? 'shrooms' : r < .43 ? 'log' : 'stump', TP * .72, TP * .6);
+      else if (shore && r < .25) deco(r < .15 ? 'tuft' : 'pebbles', TP * .55, TP * .45);
+      else if (r < .2) deco('tuft', TP * .42, TP * .34);
+      else if (r < .26) deco(r < .23 ? 'flowers1' : 'flowers2', TP * .52, TP * .42);
+      else if (r < .28) deco('pebbles', TP * .46, TP * .3);
+      else if (r < .295) deco(r < .287 ? 'bush1' : 'bush2', TP * .7, TP * .6);
+      else if (r < .3) deco('stump', TP * .6, TP * .48);
+    }
+    for (let y = oy - 1; y <= oy + CH + 2; y++) for (let x = ox - 4; x <= ox + CH; x++) {
+      if (x < 0 || y < 0 || x >= N || y >= N) continue;
+      for (const q of objects(g, S, x, y)) cast(ctx, q.n, (q.x - ox) * TP, (q.y - oy) * TP - TP * .12, q.w * TP, q.h * TP, 1, q.f, .34);
     }
     return c;
   }
+
+  // what stands on a tile: trees, saplings, rocks and ore (position and size in tiles)
+  const memo = new Map();
+  let ahead = 0;
+  function objects(g, S, x, y) {
+    const N = g.N, i = y * N + x, t = g.ter[i];
+    if (t !== S.TREE && t !== S.SAP && t !== S.ROCK && t !== S.ORE) return NONE;
+    const is = (a, b) => (a < 0 || b < 0 || a >= N || b >= N) ? 1 : +(t === S.TREE ? g.ter[b * N + a] === S.TREE : (g.ter[b * N + a] === S.ROCK || g.ter[b * N + a] === S.ORE));
+    const sur = is(x - 1, y) + is(x + 1, y) + is(x, y - 1) + is(x, y + 1), key = i * 64 + t * 8 + sur;
+    let o = memo.get(key);
+    if (o) return o;
+    const r = k => rnd(x, y, 90 + k), cx = x + .5 + (r(1) - .5) * .42, cy = y + .92 + (r(2) - .5) * .3, f = r(3) < .5;
+    if (t === S.SAP) o = [{ n: 'sap', x: cx, y: cy - .1, w: .8, h: .85, f }];
+    else if (t === S.TREE) {
+      const pine = noise(x / 5, y / 5, 95) > .55, kind = k => pine ? (r(k) < .5 ? 'pine' : r(k) < .82 ? 'pines' : 'birch') : TREES[r(k) * 4.6 | 0] || 'oak', s = .9 + r(4) * .28;
+      o = [{ n: kind(5), x: cx, y: cy, w: 1.75 * s, h: 2.0 * s, f }];
+      if (sur >= 3) o.push({ n: kind(6), x: x + (r(7) < .5 ? .05 : .95), y: y + .45 + r(8) * .2, w: 1.35, h: 1.6, f: !f });
+    } else if (t === S.ORE) o = [{ n: r(5) < .5 ? 'ore1' : 'ore2', x: cx, y: cy + .04, w: 1.5, h: 1.45, f, ore: true }];
+    else if (sur === 4) o = [{ n: CRAGS[r(5) * 3 | 0], x: cx, y: cy + .12, w: 2.1 + r(6) * .5, h: 2.3 + r(7) * .5, f }];
+    else if (sur >= 2) o = [{ n: r(5) < .65 ? CRAGS[r(6) * 3 | 0] : 'boulder1', x: cx, y: cy + .05, w: 1.6, h: 1.55, f }];
+    else o = [{ n: r(5) < .6 ? 'boulder1' : 'boulder2', x: cx, y: cy, w: 1.3, h: 1.1, f }];
+    if (memo.size > 30000) memo.clear();
+    memo.set(key, o);
+    return o;
+  }
+  const NONE = [];
+
   function terrain(ctx, g, S, v, x0, y0, x1, y1) {
-    const { T, sx, sy, dpr } = v, N = g.N, ter = g.ter;
+    if (g !== lastGame) { lastGame = g; mem.clear(); bmem.clear(); parts.clear(); ground.clear(); memo.clear(); }
+    const { T, sx, sy } = v, N = g.N, ter = g.ter, roads = paths(g);
+    let painted = 0; const t0 = performance.now();
     for (let by = Math.floor(y0 / CH); by <= Math.floor(y1 / CH); by++) for (let bx = Math.floor(x0 / CH); bx <= Math.floor(x1 / CH); bx++) {
-      let sig = 0;                       // water, rock and ore in and around the block
-      for (let y = Math.max(0, by * CH - 1); y <= Math.min(N - 1, by * CH + CH); y++) for (let x = Math.max(0, bx * CH - 1); x <= Math.min(N - 1, bx * CH + CH); x++) {
-        const t = ter[y * N + x]; sig = (Math.imul(sig, 31) + (t === S.WATER || t === S.ROCK || t === S.ORE ? t : 0)) | 0;
-      }
-      const key = bx + ':' + by + ':' + T.toFixed(2) + ':' + dpr;
+      let sig = 7;                       // terrain and buildings in and around the block
+      for (let y = Math.max(0, by * CH - 1); y <= Math.min(N - 1, by * CH + CH + 2); y++) for (let x = Math.max(0, bx * CH - 4); x <= Math.min(N - 1, bx * CH + CH); x++) sig = (Math.imul(sig, 31) + ter[y * N + x]) | 0;
+      for (const b of g.bl) if (!b.dead && b.x > bx * CH - 20 && b.x < bx * CH + 28 && b.y > by * CH - 20 && b.y < by * CH + 28) sig = (Math.imul(sig, 31) + b.id * 2 + (b.done ? 1 : 0)) | 0;
+      const key = bx + ':' + by;
       let e = ground.get(key);
-      if (!e || e.sig !== sig) { if (ground.size > 48) ground.clear(); ground.set(key, e = { sig, c: paintBlock(g, S, v, bx, by) }); }
+      // repaint a changed block at once; if many change together, keep the old picture for a frame
+      if (!e || (e.sig !== sig && (painted < 2 || performance.now() - t0 < 24))) {
+        ground.delete(key); ground.set(key, e = { sig, c: paintBlock(g, S, bx, by, roads) }); painted++;
+        const room = Math.max(70, (Math.floor(x1 / CH) - Math.floor(x0 / CH) + 3) * (Math.floor(y1 / CH) - Math.floor(y0 / CH) + 3));       // never fewer than are in view
+        while (ground.size > room) ground.delete(ground.keys().next().value);
+      }
+      else { ground.delete(key); ground.set(key, e); }
       const w = Math.min(CH, N - bx * CH), h = Math.min(CH, N - by * CH);
-      ctx.drawImage(e.c, 0, 0, w * T * dpr, h * T * dpr, sx(bx * CH), sy(by * CH), w * T + .6, h * T + .6);
+      ctx.drawImage(e.c, 0, 0, w * TP, h * TP, sx(bx * CH), sy(by * CH), w * T + .7, h * T + .7);
+    }
+    if (!painted && performance.now() - ahead > 120) {          // one block just outside the view, so scrolling finds it ready
+      const last = Math.floor((N - 1) / CH), ax = Math.max(0, Math.floor(x0 / CH) - 1), bx1 = Math.min(last, Math.floor(x1 / CH) + 1), ay = Math.max(0, Math.floor(y0 / CH) - 1), by1 = Math.min(last, Math.floor(y1 / CH) + 1);
+      find: for (let by = ay; by <= by1; by++) for (let bx = ax; bx <= bx1; bx++) if (!ground.has(bx + ':' + by)) {
+        ground.set(bx + ':' + by, { sig: -1, c: paintBlock(g, S, bx, by, roads) }); ahead = performance.now(); break find;
+      }
     }
   }
 
-  function resources(ctx, g, S, v, x0, y0, x1, y1) {
-    const { T, sx, sy, hash, dpr } = v, N = g.N, ter = g.ter;
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      const i = y * N + x, t = ter[i]; if (t !== S.TREE && t !== S.SAP && t !== S.ROCK && t !== S.ORE) continue;
-      const h = hash(i * 5 + 9), px = sx(x) + T / 2 + (hash(i * 3) - .5) * T * .3, py = sy(y) + T;
-      if (t === S.TREE) {
-        const s = 1 + hash(i * 23) * .25;
-        P.shadow(ctx, px + T * .16, py - T * .16, T * .48, T * .2, .6);
-        put(ctx, 'tree' + (1 + ((h * 3) | 0)), px, py + T * .02, T * 1.45 * s, T * 1.75 * s, dpr, hash(i * 29) < .5);
-      } else if (t === S.SAP) put(ctx, 'sap', px, py - T * .08, T * .7, T * .7, dpr);
-      else { P.shadow(ctx, px, py - T * .15, T * .48, T * .18, .5); put(ctx, t === S.ORE ? 'ore' : 'rock', px, py + T * .04, T * 1.2, T * 1.05, dpr, h < .5); }
+  // everything that stands up, back to front: woods, rocks, buildings and people
+  function scene(ctx, g, S, v, x0, y0, x1, y1, bs, us, drawBuilding, drawUnit) {
+    const { T, sx, sy, dpr } = v, N = g.N, list = [];
+    for (let y = y0; y <= Math.min(N - 1, y1 + 2); y++) for (let x = x0; x <= x1; x++) for (const q of objects(g, S, x, y)) list.push({ y: q.y, q });
+    for (const b of bs) list.push({ y: b.y + b.h - .05, b });
+    for (const u of us) list.push({ y: u.y + .3, u });
+    list.sort((a, b) => a.y - b.y);
+    const now = performance.now() / 1000;
+    // whatever stands in front of a person turns see-through, so nobody gets lost behind a tree or a roof
+    const cells = new Set(); for (const u of us) cells.add(Math.round(u.x * 2) + ':' + Math.round(u.y * 2));
+    const hides = (x0, x1, y0, y1) => { if (cells.size) for (let a = Math.ceil(x0 * 2); a <= x1 * 2; a++) for (let b = Math.ceil(y0 * 2); b <= y1 * 2; b++) if (cells.has(a + ':' + b)) return true; return false; };
+    for (const it of list) {
+      if (it.b) { const b = it.b, up = b.k === 'tower' ? 1.6 : 1.3; if (hides(b.x - .2, b.x + b.w + .2, b.y - up, b.y)) { ctx.globalAlpha = .55; drawBuilding(b, false); ctx.globalAlpha = 1; } else drawBuilding(b, false); }
+      else if (it.u) drawUnit(it.u);
+      else {
+        const q = it.q, px = sx(q.x), py = sy(q.y);
+        const thin = q.h > 1 && hides(q.x - q.w * .42, q.x + q.w * .42, q.y - q.h * .85, q.y - .45);
+        if (thin) ctx.globalAlpha = .42;
+        put(ctx, q.n, px, py, q.w * T, q.h * T, dpr, q.f);
+        if (thin) ctx.globalAlpha = 1;
+        if (q.ore) { const k = Math.sin(now * 2.2 + q.x * 7 + q.y * 13); if (k > .9) P.light(ctx, '#ffe27a', px + (rnd(q.x * 9, q.y * 9, 3) - .5) * T * .8, py - T * (.35 + rnd(q.x * 9, q.y * 9, 4) * .6), T * .3, T * .3, (k - .9) * 9); }
+      }
     }
   }
 
   const look = o => (o === 0 ? '_p' : '_e');
+  const SHAPE = { tc: [1.3, 1.75], tower: [1.9, 1.6], timber: [1.4, 1.5], miner: [1.35, 1.5], hunter: [1.3, 1.5], forester: [1.35, 1.5], store: [1.4, 1.5], barracks: [1.4, 1.55], archery: [1.45, 1.5], armory: [1.3, 1.6] };
   // the body of a building; the game keeps drawing its bars, texts and badges on top
   function building(ctx, b, v) {
-    const { T, sx, sy, dpr, BT } = v, name = b.k + look(b.o);
+    const { T, sx, sy, dpr } = v, name = b.k + look(b.o);
     if (!P.get(name)) return false;
-    const x = sx(b.x) + b.w * T / 2, y = sy(b.y) + b.h * T, tall = b.k === 'tower';
-    P.shadow(ctx, x + T * .25, y - T * .35, b.w * T * .55, b.h * T * (tall ? .14 : .28), .75);
-    put(ctx, name, x, y + T * .06, b.w * T * (tall ? 1.6 : 1.18), b.h * T * (tall ? 1.3 : 1.3), dpr);
-    if (b.done && (b.k === 'armory' || b.k === 'tc')) P.light(ctx, '#ff9a2a', x, y - b.h * T * .25, T * .9, T * .6, .16 + .05 * Math.sin(performance.now() / 110 + b.id));
+    const x = sx(b.x) + b.w * T / 2, y = sy(b.y) + b.h * T, k = SHAPE[b.k], W = b.w * T * k[0], H = b.h * T * k[1];
+    cast(ctx, name, x, y - T * .24, W * .9, H, dpr, false, .24);
+    P.shadow(ctx, x, y - T * .14, b.w * T * .48, T * .2, .7);
+    put(ctx, name, x, y + T * .04, W, H, dpr);
+    const t = performance.now() / 1000;
+    if (b.done && (b.k === 'armory' || b.k === 'tc' || b.k === 'hunter')) {
+      if (b.k === 'armory') P.light(ctx, '#ff9a2a', x, y - b.h * T * .3, T * .8, T * .55, .22 + .07 * Math.sin(t * 9 + b.id));
+      if (Math.random() < .045) parts.emit(x + T * (b.k === 'tc' ? -.7 : .55), y - H * (b.k === 'tc' ? .55 : .72), 1, { a: -1.35, spread: .2, v0: T * .35, v1: T * .6, c: ['#d8d2c8', '#bdb6ac'], add: false, alpha: .42, r0: T * .09, r1: T * .14, grow: T * .42, l0: 1.8, l1: 3 });
+    }
     return true;
   }
 
-  function figure(ctx, u, x, y, h, v, selected) {
+  function figure(ctx, u, x, y, h, v) {
     const name = 'u' + u.k + look(u.o); if (!P.get(name)) return false;
     let m = mem.get(u.id);
     if (!m) mem.set(u.id, m = { x: u.x, y: u.y, flip: false, mt: 0 });
@@ -105,13 +290,14 @@
     if (Math.abs(u.x - m.x) > .002) m.flip = u.x < m.x;
     if (u.x !== m.x || u.y !== m.y) m.mt = now;
     m.x = u.x; m.y = u.y; m.seen = now; m.o = u.o;
-    const bob = now - m.mt < .12 ? Math.abs(Math.sin(now * 10 + u.id + x * .05)) * v.T * .08 : 0;
-    put(ctx, name, x, y - bob, h * 1.15, h, v.dpr, m.flip);
+    const bob = now - m.mt < .12 ? Math.abs(Math.sin(now * 10 + u.id + x * .05)) * v.T * .09 : 0;
+    P.shadow(ctx, x + h * .12, y - h * .05, h * .24, h * .09, .75);
+    put(ctx, name, x, y - bob + h * .04, h * 1.5, h * 1.34, v.dpr, m.flip);
     return true;
   }
   // ground mark of a squad or a worker: team colour, so friend and foe read at a glance
   function mark(ctx, x, y, rx, o, a) {
-    ctx.strokeStyle = o === 0 ? `rgba(80,180,255,${a})` : `rgba(255,70,50,${a})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(x, y, rx, rx * .5, 0, 0, 6.3); ctx.stroke();
+    ctx.strokeStyle = o === 0 ? `rgba(90,200,255,${a})` : `rgba(255,80,55,${a})`; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.ellipse(x, y, rx, rx * .48, 0, 0, 6.3); ctx.stroke();
   }
 
   function shots(ctx, g, v) {
@@ -130,7 +316,6 @@
   // smoke from damaged buildings, dust when one is finished, fire when one falls, a puff when a figure dies
   function effects(ctx, g, v) {
     const { T, sx, sy } = v, now = performance.now() / 1000, dt = Math.min(.05, now - last || .016); last = now;
-    if (g !== lastGame) { lastGame = g; mem.clear(); bmem.clear(); parts.clear(); cache.clear(); ground.clear(); }
     const alive = new Set();
     for (const b of g.bl) {
       if (b.dead) continue; alive.add(b.id);
@@ -153,5 +338,49 @@
     // camera moves shift the particles with the map
     parts.draw(ctx, dt);
   }
-  root.Painted = { load, ready, terrain, resources, building, figure, mark, shots, effects };
+
+  // ---------- weather: glittering water, drifting cloud shadows, birds, warm light ----------
+  let clouds = null, grade = null, gkey = '';
+  const birds = [];
+  function cloudTile() {
+    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+    const im = g.createImageData(256, 256), d = im.data, wrap = (x, y, f, s) => { const xi = Math.floor(x), yi = Math.floor(y), u = x - xi, v = y - yi, U = u * u * (3 - 2 * u), V = v * v * (3 - 2 * v), r = (a, b) => rnd(a % f, b % f, s);
+      return r(xi, yi) * (1 - U) * (1 - V) + r(xi + 1, yi) * U * (1 - V) + r(xi, yi + 1) * (1 - U) * V + r(xi + 1, yi + 1) * U * V; };
+    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+      const n = wrap(x / 64, y / 64, 4, 5) * .65 + wrap(x / 24, y / 24, 256 / 24 | 0, 6) * .35, i = (y * 256 + x) * 4;
+      d[i] = 8; d[i + 1] = 20; d[i + 2] = 46; d[i + 3] = smooth(.52, .72, n) * 255;
+    }
+    g.putImageData(im, 0, 0); return c;
+  }
+  function weather(ctx, g, S, v, x0, y0, x1, y1, CW, CHt) {
+    const { T, sx, sy } = v, now = performance.now() / 1000, N = g.N;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (g.ter[y * N + x] === S.WATER) {
+      const h = rnd(x, y, 120), k = Math.sin(now * 1.6 + h * 40);
+      if (k > .72) { const a = (k - .72) * 2.6, px = sx(x + .2 + rnd(x, y, 121) * .6), py = sy(y + .2 + rnd(x, y, 122) * .6); ctx.strokeStyle = `rgba(230,252,255,${a * .6})`; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(px - T * .14 * a, py); ctx.lineTo(px + T * .14 * a, py); ctx.stroke(); }
+    }
+    if (!clouds) clouds = cloudTile();
+    const S2 = T * 26, ox = ((sx(0) + now * T * .35) % S2 + S2) % S2, oy = ((sy(0) + now * T * .14) % S2 + S2) % S2;
+    ctx.save(); ctx.globalAlpha = .2; ctx.translate(ox, oy); ctx.scale(S2 / 256, S2 / 256);       // one seamless repeating fill
+    ctx.fillStyle = ctx.createPattern(clouds, 'repeat'); ctx.fillRect(-ox * 256 / S2, -oy * 256 / S2, CW * 256 / S2, CHt * 256 / S2);
+    ctx.restore();
+    if (birds.length < 1 && Math.random() < .004) { const y = Math.random() * CHt * .8, n = 3 + (Math.random() * 4 | 0); birds.push({ x: -30, y, v: 38 + Math.random() * 20, n }); }
+    for (let i = birds.length; i--;) {
+      const b = birds[i]; b.x += b.v / 60; b.y -= b.v / 260;
+      if (b.x > CW + 80) { birds.splice(i, 1); continue; }
+      for (let k = 0; k < b.n; k++) {
+        const x = b.x - k * 13, y = b.y + (k % 2 ? 1 : -1) * k * 6, w = 4.5, f = Math.sin(now * 9 + k * 1.7) * 3;
+        ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + 18 - w, y + 40); ctx.lineTo(x + 18, y + 42); ctx.lineTo(x + 18 + w, y + 40); ctx.stroke();
+        ctx.strokeStyle = '#f4f1e8'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x - w, y - f); ctx.quadraticCurveTo(x - 1, y - 1, x, y + 1); ctx.quadraticCurveTo(x + 1, y - 1, x + w, y - f); ctx.stroke();
+      }
+    }
+    if (gkey !== CW + 'x' + CHt) {
+      gkey = CW + 'x' + CHt; grade = document.createElement('canvas'); grade.width = CW; grade.height = CHt; const c = grade.getContext('2d');
+      const sun = c.createLinearGradient(0, 0, CW, CHt); sun.addColorStop(0, 'rgba(255,214,120,.20)'); sun.addColorStop(.45, 'rgba(255,214,120,.04)'); sun.addColorStop(1, 'rgba(30,40,110,.16)');
+      c.fillStyle = sun; c.fillRect(0, 0, CW, CHt);
+      const vg = c.createRadialGradient(CW / 2, CHt / 2, Math.min(CW, CHt) * .45, CW / 2, CHt / 2, Math.hypot(CW, CHt) * .58); vg.addColorStop(0, 'rgba(10,8,20,0)'); vg.addColorStop(1, 'rgba(10,8,20,.46)');
+      c.fillStyle = vg; c.fillRect(0, 0, CW, CHt);
+    }
+    ctx.drawImage(grade, 0, 0, CW, CHt);
+  }
+  root.Painted = { load, ready, terrain, scene, building, figure, mark, shots, effects, weather };
 })(window);

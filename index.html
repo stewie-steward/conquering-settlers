@@ -85,6 +85,27 @@
   #rbar button.on { border-color:var(--gold); color:var(--gold); }
   #rbar .tmr { text-align:right; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; }
   @media (min-width:700px) { #mini { width:160px; height:160px; } }
+  /* Painted style: oak, brass and parchment */
+  body[data-art=painted] { --text:#fbf0d4; --muted:#cbb387; --gold:#ffd166; background:#1c130b; }
+  body[data-art=painted] #topbar { background:#1c130b; }
+  body[data-art=painted] #app { background:url(assets/painted/wood.webp) center/cover; }
+  body[data-art=painted] #hud { background:linear-gradient(#4a3019ee,#2a1a0dee); border:1px solid #b98a46; border-radius:10px; padding:3px 4px; margin-bottom:4px; box-shadow:inset 0 1px 0 #ffe2a033,0 2px 6px #0008; text-shadow:0 1px 2px #000; }
+  body[data-art=painted] #res { gap:7px; font-size:13px; flex-wrap:nowrap; }
+  body[data-art=painted] #res span { gap:2px; }
+  body[data-art=painted] #tm { min-width:66px; }
+  body[data-art=painted] #wrap { border:2px solid #b98a46; box-shadow:0 0 0 1px #2a1a0d,0 3px 12px #000a; }
+  body[data-art=painted] .ib, body[data-art=painted] #zoom button { background:linear-gradient(#6b4a28,#33200f); border:1px solid #e0b870; color:#fbf0d4; box-shadow:0 2px 5px #0009; }
+  body[data-art=painted] #mini { border:2px solid #e0b870; box-shadow:0 0 0 2px #2a1a0d,0 3px 10px #000b; }
+  body[data-art=painted] .btn, body[data-art=painted] .chip { background:linear-gradient(#f6e7c1,#d9bd86); color:#2b1a09; border:2px solid #8a6330; box-shadow:inset 0 1px 0 #fff8,0 2px 5px #0009; text-shadow:none; }
+  body[data-art=painted] .btn small, body[data-art=painted] .chip.empty { color:#6d4f27; }
+  body[data-art=painted] .chip.empty { opacity:.6; }
+  body[data-art=painted] .btn .rc { color:#2b1a09; }
+  body[data-art=painted] .btn .rc.no, body[data-art=painted] .btn.red { color:#a3231b; }
+  body[data-art=painted] .btn.act, body[data-art=painted] .chip.on { border-color:#fff1b0; background:linear-gradient(#ffe38a,#e0a02c); color:#2b1a09; box-shadow:0 0 10px #ffc94a99; }
+  body[data-art=painted] .btn.go { background:linear-gradient(#5b8fe0,#24519c); color:#fff; border-color:#e0b870; }
+  body[data-art=painted] .btn.go small { color:#e6efff; }
+  body[data-art=painted] #panel .ttl { text-shadow:0 1px 3px #000; }
+  body[data-art=painted] #toast div { background:rgba(46,29,13,.92); border-color:#e0b870; }
 </style>
 </head>
 <body>
@@ -117,7 +138,8 @@
   let theme = (() => { try { const v = localStorage.getItem('settlers-theme'); return STYLES[v] ? v : 'painted'; } catch (e) { return 'painted'; } })();
   let painted = false;               // set per frame: the painted style is chosen and its pictures are there
   if (theme === 'painted') Painted.load();
-  function setTheme(v) { theme = STYLES[v] ? v : 'painted'; try { localStorage.setItem('settlers-theme', theme); } catch (e) {} if (theme === 'painted') Painted.load(); if (g) draw(); }
+  document.body.dataset.art = theme;
+  function setTheme(v) { theme = STYLES[v] ? v : 'painted'; document.body.dataset.art = theme; try { localStorage.setItem('settlers-theme', theme); } catch (e) {} if (theme === 'painted') Painted.load(); if (g) draw(); }
   const view = () => ({ T, sx, sy, dpr, BT, hash });
   const cam = { x: 20, y: 20 };
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
@@ -611,7 +633,6 @@
     }
   }
   function drawResources(x0, y0, x1, y1) {
-    if (painted) return Painted.resources(ctx, g, S, view(), x0, y0, x1, y1);
     const N = g.N, ter = g.ter;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const i = y * N + x, t = ter[i], px = sx(x), py = sy(y);
@@ -684,7 +705,7 @@
   // squads: one figure per fifth of the hit points, kept in a formation (fewer figures stand closer together)
   const FORM = [null, [[0, 0]], [[-0.3, 0], [0.3, 0]], [[0, -0.32], [-0.34, 0.24], [0.34, 0.24]], [[-0.3, -0.26], [0.3, -0.26], [-0.3, 0.26], [0.3, 0.26]], [[0, 0], [-0.42, -0.34], [0.42, -0.34], [-0.42, 0.34], [0.42, 0.34]]];
   function drawFigure(u, x, y, r, col) {
-    if (painted) { Painted.mark(ctx, x, y + r * .8, r * 1.25, u.o, .9); if (Painted.figure(ctx, u, x, y + r * 1.1, T * (u.k === 'k' ? .95 : .82), view())) return; }
+    if (painted) { Painted.mark(ctx, x, y + r * .8, r * 1.25, u.o, .9); if (Painted.figure(ctx, u, x, y + r * 1.1, T * (u.k === 'k' ? 1.12 : .98), view())) return; }
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y + r * 0.8, r, r * 0.45, 0, 0, 6.3); ctx.fill();
     ctx.fillStyle = col; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.3); ctx.fill(); ctx.stroke();
     if (T < 14) return;
@@ -740,17 +761,18 @@
       ctx.strokeStyle = on ? 'rgba(251,191,36,.9)' : 'rgba(255,255,255,.4)'; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.arc(sx(b.cx), sy(b.cy), BT[b.k].R * T, 0, 6.3); ctx.stroke(); ctx.setLineDash([]);
     }
     if (selB && BT[selB.k].rad) { ctx.strokeStyle = 'rgba(134,239,172,.8)'; ctx.setLineDash([3, 5]); ctx.beginPath(); ctx.arc(sx(selB.cx), sy(selB.cy), BT[selB.k].rad * T, 0, 6.3); ctx.stroke(); ctx.setLineDash([]); }
-    drawResources(x0, y0, x1, y1);
+    if (!painted) drawResources(x0, y0, x1, y1);
     if (mode && mode.x != null) { const d = BT[mode.k]; if (d.rad || d.R) { ctx.strokeStyle = 'rgba(134,239,172,.85)'; ctx.setLineDash([3, 5]); ctx.beginPath(); ctx.arc(sx(mode.x + d.w / 2), sy(mode.y + d.h / 2), (d.rad || d.R) * T, 0, 6.3); ctx.stroke(); ctx.setLineDash([]); } }
     const vis = (x, y, r) => x > cam.x - CW / T / 2 - r && x < cam.x + CW / T / 2 + r && y > cam.y - CH / T / 2 - r && y < cam.y + CH / T / 2 + r;
     const bs = g.bl.filter(b => !b.dead && vis(b.cx, b.cy, 3)).sort((a, b) => a.y - b.y);
-    for (const b of bs) drawBuilding(b, false);
-    if (selB) { ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.5; ctx.strokeRect(sx(selB.x) - 2, sy(selB.y) - 2, selB.w * T + 4, selB.h * T + 4); }
+    if (!painted) for (const b of bs) drawBuilding(b, false);
     const selIn = new Set(selIds());
     const us = g.un.filter(u => u.hp > 0 && vis(u.x, u.y, 2)).sort((a, b) => a.y - b.y);
     lod = us.length > 250;
-    for (const u of us) drawUnit(u, selIn.has(u.id));
-    if (painted) { Painted.shots(ctx, g, view()); Painted.effects(ctx, g, view()); }
+    if (painted) Painted.scene(ctx, g, S, view(), x0, y0, x1, y1, bs, us, drawBuilding, u => drawUnit(u, selIn.has(u.id)));
+    if (selB) { ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.5; ctx.strokeRect(sx(selB.x) - 2, sy(selB.y) - 2, selB.w * T + 4, selB.h * T + 4); }
+    if (!painted) for (const u of us) drawUnit(u, selIn.has(u.id));
+    if (painted) { Painted.shots(ctx, g, view()); Painted.effects(ctx, g, view()); Painted.weather(ctx, g, S, view(), x0, y0, x1, y1, CW, CH); }
     else for (const f of g.fx) { ctx.strokeStyle = f.o === 0 ? '#bfdbfe' : '#fecaca'; ctx.lineWidth = 1.5; ctx.globalAlpha = f.t / 7; ctx.beginPath(); ctx.moveTo(sx(f.x1), sy(f.y1)); ctx.lineTo(sx(f.x2), sy(f.y2)); ctx.stroke(); ctx.globalAlpha = 1; }
     const sd = sel && sel.t === 's' ? g.sdest[sel.n] : null;
     if (sd) { const px = sx(sd[0] + 0.5), py = sy(sd[1] + 0.5); ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px, py + T * 0.4); ctx.lineTo(px, py - T * 0.5); ctx.stroke(); ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.moveTo(px, py - T * 0.5); ctx.lineTo(px + T * 0.4, py - T * 0.35); ctx.lineTo(px, py - T * 0.2); ctx.fill(); }
@@ -829,7 +851,7 @@
   g = S.newGame({ difficulty, size: mapSize });
   centerOn(g.tcs[0].cx, g.tcs[0].cy); renderPanel(true);
   GameUI.init({
-    video: { label: 'Art style', def: 'painted', hint: 'Painted: rendered miniatures. Classic: flat drawings.', styles: Object.keys(STYLES).map(k => ({ v: k, l: STYLES[k] })), get: () => theme, set: setTheme },
+    video: { label: 'Art style', def: 'painted', hint: 'Painted: a painted landscape with forests, cliffs and weather. Classic: flat drawings.', styles: Object.keys(STYLES).map(k => ({ v: k, l: STYLES[k] })), get: () => theme, set: setTheme },
     title: 'Conquering Settlers', version: S.VERSION + ' \u00b7 conquering settlers', keyPrefix: 'settlers-',
     replayHint: 'Paste a replay code (' + S.CODE + '.\u2026)', quitKeepsGame: true, onQuit: saveGame, beforeWipe: () => { noSave = true; clearSave(); },
     restartHint: 'Reloads the app, keeps your progress',
