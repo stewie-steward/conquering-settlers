@@ -4,6 +4,8 @@ A real-time settlement and conquest game for the browser, built for phones (iPho
 
 **Play:** https://stewie-steward.github.io/conquering-settlers/
 
+**Art style:** Settings > Video: Painted (default) or Classic.
+
 ## How to play
 - Drag the map to scroll, pinch or use the **+ / -** buttons (mouse wheel, WASD / arrow keys on a desktop) to zoom. The **minimap** (bottom left) shows the whole map, your buildings (blue), the enemy (red) and the screen section; tap or drag on it to jump.
 - Every map is random. Your town center is bottom left, the enemy's top right. Woods, a rock with ore and more lie near each start. Your units walk through woods, but not over mountains or water (only the miners walk through mountains); if a river and mountains would cut the two villages off from each other, the map is generated again. Mountains and lakes almost never touch (a gap of at least 2 tiles, except in rare spots), so the map stays open.

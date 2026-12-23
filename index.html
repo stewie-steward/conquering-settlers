@@ -102,6 +102,8 @@
 <div id="msg"><h1 id="msgT"></h1><p id="msgP"></p><div id="score"></div><div id="board"></div><button class="go" id="again">Play</button><button id="tomenu" class="mini sec">Main menu</button></div>
 <script src="ui.js"></script>
 <script src="sim.js"></script>
+<script src="paint.js"></script>
+<script src="painted.js"></script>
 <script>
 (function () {
   const S = Sim, BT = S.BT, UT = S.UT;
@@ -110,6 +112,13 @@
   const cv = document.getElementById('c'), ctx = cv.getContext('2d'), mini = document.getElementById('mini'), mctx = mini.getContext('2d');
   const panel = document.getElementById('panel'), wrap = document.getElementById('wrap');
   let T = innerWidth < 700 ? 26 : 32, CW = 0, CH = 0, dpr = 1;
+  // Art style (render only): painted (default) or classic (flat drawings).
+  const STYLES = { painted: 'Painted', classic: 'Classic' };
+  let theme = (() => { try { const v = localStorage.getItem('settlers-theme'); return STYLES[v] ? v : 'painted'; } catch (e) { return 'painted'; } })();
+  let painted = false;               // set per frame: the painted style is chosen and its pictures are there
+  if (theme === 'painted') Painted.load();
+  function setTheme(v) { theme = STYLES[v] ? v : 'painted'; try { localStorage.setItem('settlers-theme', theme); } catch (e) {} if (theme === 'painted') Painted.load(); if (g) draw(); }
+  const view = () => ({ T, sx, sy, dpr, BT, hash });
   const cam = { x: 20, y: 20 };
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
   const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -588,6 +597,7 @@
   for (let i = 0; i < 8; i++) { GR.push('rgb(' + (88 + i * 2) + ',' + (140 + i * 2) + ',' + (62 + i) + ')'); WA.push('rgb(' + (38 + i * 2) + ',' + (92 + i * 2) + ',' + (146 + i * 2) + ')'); RK.push('rgb(' + (118 + i * 3) + ',' + (120 + i * 3) + ',' + (126 + i * 3) + ')'); }
   const TREE_D = ['#1f5a2a', '#25662f', '#2c7034'], TREE_L = ['#2f7d3c', '#348545', '#3c8f48'];
   function drawTerrain(x0, y0, x1, y1) {
+    if (painted) return Painted.terrain(ctx, g, S, view(), x0, y0, x1, y1);
     const N = g.N, ter = g.ter;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const i = y * N + x, h = hash(i * 7 + 3), px = sx(x), py = sy(y), t = ter[i];
@@ -601,6 +611,7 @@
     }
   }
   function drawResources(x0, y0, x1, y1) {
+    if (painted) return Painted.resources(ctx, g, S, view(), x0, y0, x1, y1);
     const N = g.N, ter = g.ter;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const i = y * N + x, t = ter[i], px = sx(x), py = sy(y);
@@ -640,6 +651,8 @@
   function drawBuilding(b, ghost, valid) {
     const px = sx(b.x), py = sy(b.y), w = b.w * T, h = b.h * T, c = BCOL[b.k], team = b.o === 0 ? BLUE : RED;
     ctx.save(); if (ghost) ctx.globalAlpha = 0.7; else if (!b.done) ctx.globalAlpha = 0.5;
+    if (painted && Painted.building(ctx, b, view())) { /* painted body */ }
+    else {
     ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fillRect(px + 3, py + 4, w, h);
     if (b.k === 'tower') drawTower(px, py, w, h, c, team);
     else {
@@ -649,6 +662,7 @@
     ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.font = 'bold ' + Math.max(9, Math.round(T * (b.w >= 3 ? 0.5 : 0.4))) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(BT[b.k].code, px + w / 2, py + h * 0.68);
     ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 1; ctx.strokeRect(px + 0.5, py + 0.5, w - 1, h - 1);
+    }
     }
     ctx.restore();
     if (ghost) { ctx.fillStyle = valid ? 'rgba(80,220,120,.35)' : 'rgba(240,70,70,.45)'; ctx.fillRect(px, py, w, h); ctx.strokeStyle = valid ? '#4ade80' : '#f87171'; ctx.lineWidth = 2; ctx.strokeRect(px, py, w, h); return; }
@@ -670,6 +684,7 @@
   // squads: one figure per fifth of the hit points, kept in a formation (fewer figures stand closer together)
   const FORM = [null, [[0, 0]], [[-0.3, 0], [0.3, 0]], [[0, -0.32], [-0.34, 0.24], [0.34, 0.24]], [[-0.3, -0.26], [0.3, -0.26], [-0.3, 0.26], [0.3, 0.26]], [[0, 0], [-0.42, -0.34], [0.42, -0.34], [-0.42, 0.34], [0.42, 0.34]]];
   function drawFigure(u, x, y, r, col) {
+    if (painted) { Painted.mark(ctx, x, y + r * .8, r * 1.25, u.o, .9); if (Painted.figure(ctx, u, x, y + r * 1.1, T * (u.k === 'k' ? .95 : .82), view())) return; }
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y + r * 0.8, r, r * 0.45, 0, 0, 6.3); ctx.fill();
     ctx.fillStyle = col; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.3); ctx.fill(); ctx.stroke();
     if (T < 14) return;
@@ -691,6 +706,11 @@
     if (!UT[u.k].civ) return drawSquad(u, selected);
     const x = sx(u.x), y = sy(u.y), r = Math.max(3, T * (u.k === 'k' ? 0.34 : 0.28)), civ = UT[u.k].civ;
     const col = u.o === 0 ? (civ ? '#9cc4ff' : BLUE) : (civ ? '#ffb4b4' : RED);
+    if (painted && Painted.figure(ctx, { id: u.id, k: u.k, o: u.o, x: u.x, y: u.y }, x, y + r * 1.2, T * (civ ? 1.0 : 1.2), view())) {
+      Painted.mark(ctx, x, y + r * 1.0, r * 1.2, u.o, civ ? .55 : .9);
+      if (selected) { ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(x, y + r, r * 1.6, r * .85, 0, 0, 6.3); ctx.stroke(); }
+      if (u.c > 0 && (u.k === 'c' || u.k === 'w')) { ctx.fillStyle = RCOL[u.ct]; ctx.strokeStyle = '#1a1208'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x + r * .9, y - r * 1.4, Math.max(2.5, T * .13), 0, 6.3); ctx.fill(); ctx.stroke(); }
+    } else {
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y + r * 0.8, r, r * 0.45, 0, 0, 6.3); ctx.fill();
     ctx.fillStyle = col; ctx.strokeStyle = selected ? '#fbbf24' : 'rgba(0,0,0,.7)'; ctx.lineWidth = selected ? 2.5 : 1.2;
     ctx.beginPath(); ctx.arc(x, y, r, 0, 6.3); ctx.fill(); ctx.stroke();
@@ -701,6 +721,7 @@
       else if (u.k === 'c') { ctx.fillStyle = u.c > 0 ? RCOL[u.ct] : '#a98c5a'; ctx.fillRect(x - r * 0.6, y - r * 1.2, r * 1.2, r * 0.8); }
       if (u.k === 'w' && u.c > 0 && u.st === 3) { ctx.fillStyle = RCOL[u.ct]; ctx.fillRect(x + r * 0.2, y - r * 1.2, r * 0.8, r * 0.6); }
     }
+    }
     if (!civ && u.o === 0 && u.sl && T >= 14) { ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.max(8, Math.round(T * 0.3)) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 2.5; ctx.strokeText(u.sl, x, y - r * 1.55); ctx.fillText(u.sl, x, y - r * 1.55); }
     if (!civ && u.hp < u.mhp) { ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(x - r, y - r - 6, r * 2, 3); ctx.fillStyle = '#4ade80'; ctx.fillRect(x - r, y - r - 6, r * 2 * u.hp / u.mhp, 3); }
   }
@@ -708,6 +729,7 @@
     if (!g) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#0b1017'; ctx.fillRect(0, 0, CW, CH);
+    painted = theme === 'painted' && Painted.ready();
     const N = g.N, x0 = Math.max(0, Math.floor(cam.x - CW / T / 2) - 1), x1 = Math.min(N - 1, Math.ceil(cam.x + CW / T / 2) + 1), y0 = Math.max(0, Math.floor(cam.y - CH / T / 2) - 1), y1 = Math.min(N - 1, Math.ceil(cam.y + CH / T / 2) + 1);
     drawTerrain(x0, y0, x1, y1);
     // carrier reach rings
@@ -728,7 +750,8 @@
     const us = g.un.filter(u => u.hp > 0 && vis(u.x, u.y, 2)).sort((a, b) => a.y - b.y);
     lod = us.length > 250;
     for (const u of us) drawUnit(u, selIn.has(u.id));
-    for (const f of g.fx) { ctx.strokeStyle = f.o === 0 ? '#bfdbfe' : '#fecaca'; ctx.lineWidth = 1.5; ctx.globalAlpha = f.t / 7; ctx.beginPath(); ctx.moveTo(sx(f.x1), sy(f.y1)); ctx.lineTo(sx(f.x2), sy(f.y2)); ctx.stroke(); ctx.globalAlpha = 1; }
+    if (painted) { Painted.shots(ctx, g, view()); Painted.effects(ctx, g, view()); }
+    else for (const f of g.fx) { ctx.strokeStyle = f.o === 0 ? '#bfdbfe' : '#fecaca'; ctx.lineWidth = 1.5; ctx.globalAlpha = f.t / 7; ctx.beginPath(); ctx.moveTo(sx(f.x1), sy(f.y1)); ctx.lineTo(sx(f.x2), sy(f.y2)); ctx.stroke(); ctx.globalAlpha = 1; }
     const sd = sel && sel.t === 's' ? g.sdest[sel.n] : null;
     if (sd) { const px = sx(sd[0] + 0.5), py = sy(sd[1] + 0.5); ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px, py + T * 0.4); ctx.lineTo(px, py - T * 0.5); ctx.stroke(); ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.moveTo(px, py - T * 0.5); ctx.lineTo(px + T * 0.4, py - T * 0.35); ctx.lineTo(px, py - T * 0.2); ctx.fill(); }
     if (selB && BT[selB.k].train) { const r = S.rallyOf(g, selB), px = sx(r[0] + 0.5), py = sy(r[1] + 0.5); ctx.strokeStyle = 'rgba(134,239,172,.9)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(sx(selB.cx), sy(selB.cy)); ctx.lineTo(px, py); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = '#4ade80'; ctx.beginPath(); ctx.moveTo(px, py - T * 0.55); ctx.lineTo(px + T * 0.4, py - T * 0.4); ctx.lineTo(px, py - T * 0.25); ctx.fill(); ctx.fillRect(px - 1, py - T * 0.55, 2, T * 0.6); }
@@ -806,6 +829,7 @@
   g = S.newGame({ difficulty, size: mapSize });
   centerOn(g.tcs[0].cx, g.tcs[0].cy); renderPanel(true);
   GameUI.init({
+    video: { label: 'Art style', def: 'painted', hint: 'Painted: rendered miniatures. Classic: flat drawings.', styles: Object.keys(STYLES).map(k => ({ v: k, l: STYLES[k] })), get: () => theme, set: setTheme },
     title: 'Conquering Settlers', version: S.VERSION + ' \u00b7 conquering settlers', keyPrefix: 'settlers-',
     replayHint: 'Paste a replay code (' + S.CODE + '.\u2026)', quitKeepsGame: true, onQuit: saveGame, beforeWipe: () => { noSave = true; clearSave(); },
     restartHint: 'Reloads the app, keeps your progress',
