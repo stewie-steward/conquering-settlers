@@ -168,6 +168,8 @@
 <script src="ui.js"></script>
 <script src="sim.js"></script>
 <script src="paint.js"></script>
+<script src="frames.js"></script>
+<script src="figures.js"></script>
 <script src="painted.js"></script>
 <script>
 (function () {
@@ -732,7 +734,7 @@
     ctx.restore();
     if (ghost) { ctx.fillStyle = valid ? 'rgba(80,220,120,.35)' : 'rgba(240,70,70,.45)'; ctx.fillRect(px, py, w, h); ctx.strokeStyle = valid ? '#4ade80' : '#f87171'; ctx.lineWidth = 2; ctx.strokeRect(px, py, w, h); return; }
     if (!b.done) { ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(px, py + h + 2, w, 5); ctx.fillStyle = '#facc15'; ctx.fillRect(px, py + h + 2, w * (1 - b.ct / b.tot), 5); }
-    else if (b.hp < b.mhp) { ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(px, py - 7, w, 5); ctx.fillStyle = b.hp / b.mhp > 0.4 ? '#4ade80' : '#f87171'; ctx.fillRect(px, py - 7, w * b.hp / b.mhp, 5); }
+    else if (b.hp < b.mhp) { const by = (painted ? sy(Painted.topOf(b)) : py) - 7; ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(px, by, w, 5); ctx.fillStyle = b.hp / b.mhp > 0.4 ? '#4ade80' : '#f87171'; ctx.fillRect(px, by, w * b.hp / b.mhp, 5); }
     if (b.done && BT[b.k].prod != null && b.o === 0) {         // small stock pile
       const cap = BT[b.k].cap; for (let i = 0; i < Math.min(b.out, cap); i++) { ctx.fillStyle = RCOL[b.ot]; ctx.fillRect(px + 2 + i * Math.min(T * 0.22, (w - 4) / cap), py + h - T * 0.2, Math.min(T * 0.18, (w - 4) / cap - 1), T * 0.16); }
       if (b.out >= cap) { ctx.fillStyle = '#fbbf24'; ctx.font = 'bold ' + Math.round(T * 0.3) + 'px system-ui'; ctx.fillText('FULL', px + w / 2, py + h + T * 0.32); }
@@ -744,12 +746,12 @@
       if (!ore) { ctx.fillStyle = '#eef1f5'; ctx.beginPath(); ctx.moveTo(mx - mr * 0.6, my + mr * 0.45); ctx.lineTo(mx - mr * 0.4, my - mr * 0.25); ctx.lineTo(mx + mr * 0.05, my - mr * 0.6); ctx.lineTo(mx + mr * 0.6, my - mr * 0.1); ctx.lineTo(mx + mr * 0.5, my + mr * 0.45); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#5b6470'; ctx.beginPath(); ctx.moveTo(mx + mr * 0.05, my - mr * 0.6); ctx.lineTo(mx + mr * 0.6, my - mr * 0.1); ctx.lineTo(mx + mr * 0.5, my + mr * 0.45); ctx.lineTo(mx + mr * 0.1, my + mr * 0.05); ctx.closePath(); ctx.fill(); }
       else { ctx.fillStyle = '#fff6c9'; for (const q of [[-0.34, 0.2, 0.3], [0.32, 0.3, 0.26], [0, -0.3, 0.32]]) { ctx.beginPath(); ctx.moveTo(mx + q[0] * mr, my + (q[1] - q[2]) * mr); ctx.lineTo(mx + (q[0] + q[2]) * mr, my + q[1] * mr); ctx.lineTo(mx + q[0] * mr, my + (q[1] + q[2]) * mr); ctx.lineTo(mx + (q[0] - q[2]) * mr, my + q[1] * mr); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#7a5410'; ctx.lineWidth = 1; ctx.stroke(); } }
     }
-    if (b.done && b.lv > 1) { ctx.fillStyle = 'rgba(8,12,18,.85)'; ctx.beginPath(); ctx.arc(px + T * 0.3, py + T * 0.3, T * 0.27, 0, 6.3); ctx.fill(); ctx.fillStyle = '#fbbf24'; ctx.font = 'bold ' + Math.round(T * 0.32) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(b.lv, px + T * 0.3, py + T * 0.32); }
+    if (b.done && b.lv > 1) { const py = (painted ? sy(Painted.topOf(b)) + T * 0.05 : sy(b.y)); ctx.fillStyle = 'rgba(8,12,18,.85)'; ctx.beginPath(); ctx.arc(px + T * 0.3, py + T * 0.3, T * 0.27, 0, 6.3); ctx.fill(); ctx.fillStyle = '#fbbf24'; ctx.font = 'bold ' + Math.round(T * 0.32) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(b.lv, px + T * 0.3, py + T * 0.32); }
   }
   // squads: one figure per fifth of the hit points, kept in a formation (fewer figures stand closer together)
   const FORM = [null, [[0, 0]], [[-0.3, 0], [0.3, 0]], [[0, -0.32], [-0.34, 0.24], [0.34, 0.24]], [[-0.3, -0.26], [0.3, -0.26], [-0.3, 0.26], [0.3, 0.26]], [[0, 0], [-0.42, -0.34], [0.42, -0.34], [-0.42, 0.34], [0.42, 0.34]]];
-  function drawFigure(u, x, y, r, col) {
-    if (painted) { Painted.mark(ctx, x, y + r * .8, r * 1.25, u.o, .9); if (Painted.figure(ctx, u, x, y + r * 1.1, T * (u.k === 'k' ? 1.12 : .98), view())) return; }
+  function drawFigure(u, x, y, r, col, i) {
+    if (painted) { Painted.mark(ctx, x, y + r * .8, r * 1.25, u.o, .9); if (Painted.figure(ctx, u, x, y + r * 1.1, T * (u.k === 'k' ? 1.12 : .98), view(), i)) return; }
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y + r * 0.8, r, r * 0.45, 0, 0, 6.3); ctx.fill();
     ctx.fillStyle = col; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.3); ctx.fill(); ctx.stroke();
     if (T < 14) return;
@@ -763,7 +765,7 @@
     if (selected) { ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(cx, cy + T * 0.08, T * 0.72, T * 0.55, 0, 0, 6.3); ctx.stroke(); }
     else if (u.o === 0 && u.sl) { ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(cx, cy + T * 0.08, T * 0.7, T * 0.52, 0, 0, 6.3); ctx.stroke(); }
     const ord = f.map((q, i) => [q[1], q[0], i]).sort((a, b) => a[0] - b[0]);
-    for (const [fy, fx] of ord) drawFigure(u, cx + fx * sp * 0.78, cy + fy * sp * 0.78, r, col);
+    for (const [fy, fx, i] of ord) drawFigure(u, cx + fx * sp * 0.78, cy + fy * sp * 0.78, r, col, i);
     if (u.o === 0 && u.sl && T >= 12) { ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.max(9, Math.round(T * 0.34)) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineWidth = 3; ctx.strokeText(u.sl, cx, cy - T * 0.78); ctx.fillText(u.sl, cx, cy - T * 0.78); }
     if (u.hp < u.mhp) { const w = T * 0.9; ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(cx - w / 2, cy + T * 0.62, w, 3.5); ctx.fillStyle = u.hp / u.mhp > 0.4 ? '#4ade80' : '#f87171'; ctx.fillRect(cx - w / 2, cy + T * 0.62, w * u.hp / u.mhp, 3.5); }
   }
@@ -771,7 +773,7 @@
     if (!UT[u.k].civ) return drawSquad(u, selected);
     const x = sx(u.x), y = sy(u.y), r = Math.max(3, T * (u.k === 'k' ? 0.34 : 0.28)), civ = UT[u.k].civ;
     const col = u.o === 0 ? (civ ? '#9cc4ff' : BLUE) : (civ ? '#ffb4b4' : RED);
-    if (painted && Painted.figure(ctx, { id: u.id, k: u.k, o: u.o, x: u.x, y: u.y }, x, y + r * 1.2, T * (civ ? 1.0 : 1.2), view())) {
+    if (painted && Painted.figure(ctx, u, x, y + r * 1.2, T * (civ ? 1.0 : 1.2), view())) {
       Painted.mark(ctx, x, y + r * 1.0, r * 1.2, u.o, civ ? .55 : .9);
       if (selected) { ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(x, y + r, r * 1.6, r * .85, 0, 0, 6.3); ctx.stroke(); }
       if (u.c > 0 && (u.k === 'c' || u.k === 'w')) { ctx.fillStyle = RCOL[u.ct]; ctx.strokeStyle = '#1a1208'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x + r * .9, y - r * 1.4, Math.max(2.5, T * .13), 0, 6.3); ctx.fill(); ctx.stroke(); }
