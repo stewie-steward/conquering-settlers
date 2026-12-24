@@ -443,6 +443,7 @@ const x = sx(b.x) + b.w * T / 2, D = dims(b), y = sy(b.y) + (b.h - D.foot) * T, 
     for (let i = fallen.length; i--;) if (clockWas - fallen[i].t > .8) fallen.splice(i, 1);
     const living = new Set(); for (const u of g.un) if (u.hp > 0) living.add(u.id);
     for (const [id, m] of mem) if (!living.has(id)) {
+      if (m.figs && m.spots) for (let i = 0; i < m.figs && fallen.length < 40; i++) if (m.spots[i]) fallen.push({ x: m.spots[i][0], y: m.spots[i][1], t: clockWas, k: m.k, o: m.o, flip: m.flip, h: m.h });      // a squad wiped out
       parts.emit(sx(m.x), sy(m.y), 14, { v0: 15, v1: T * 3, c: TH.puff[m.o === 0 ? 0 : 1], r0: T * .07, r1: T * .16, l0: .3, l1: .8 });
       mem.delete(id);
     }
