@@ -286,6 +286,7 @@
       while (more && Date.now() - t0 < 30) more = S.replayTick(r);
       document.getElementById('msgP').textContent = 'Rebuilding your game… ' + Math.floor(r.g.tick / sv.tick * 100) + '%';
       if (more) { setTimeout(step, 0); return; }
+      for (const m of sv.moves) if (m[0] >= sv.tick) S.apply(r.g, m[1]);          // given in the very last moment, after the last step
       g = r.g; g.moves = sv.moves.slice(); g.ev.length = 0; pname = cleanName(sv.name || pname);
       acc = 0; sel = null; mode = null; rallyFor = null; fresh(); msg.style.display = 'none'; setPause('load', false);
       centerOn(g.tcs[0].cx, g.tcs[0].cy); mmKey = -1; renderPanel(true);
