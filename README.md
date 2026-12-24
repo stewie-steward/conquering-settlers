@@ -4,7 +4,7 @@ A real-time settlement and conquest game for the browser, built for phones (iPho
 
 **Play:** https://stewie-steward.github.io/conquering-settlers/
 
-**Art style:** Settings > Video: Painted (default, a painted landscape with forests, cliffs, shorelines and drifting clouds), Samurai (feudal Japan in autumn light: castle keep, thatched huts, maples, cherry trees and bamboo, red-lacquered enemy), Future samurai (neon-lit Japan at twilight: white and cyan against black and crimson, plasma bolts, drones) or Classic (flat drawings). The three painted looks share one renderer (`painted.js`); each is a picture set in `assets/<style>/` plus its colours.
+**Theme:** Settings > Video: Future samurai (default), Medieval landscape (forests, cliffs, shorelines and drifting clouds), Samurai (feudal Japan in autumn light: castle keep, thatched huts, maples, cherry trees and bamboo, red-lacquered enemy), Future samurai (neon-lit Japan at twilight: white and cyan against black and crimson, plasma bolts, drones) or Retro (flat drawings). The three painted looks share one renderer (`painted.js`); each is a picture set in `assets/<style>/` plus its colours.
 
 ## How to play
 - Drag the map to scroll, pinch or use the **+ / -** buttons (mouse wheel, WASD / arrow keys on a desktop) to zoom. The **minimap** (bottom left) shows the whole map, your buildings (blue), the enemy (red) and the screen section; tap or drag on it to jump.

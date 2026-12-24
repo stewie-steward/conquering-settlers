@@ -178,12 +178,12 @@
   const panel = document.getElementById('panel'), wrap = document.getElementById('wrap');
   let T = innerWidth < 700 ? 26 : 32, CW = 0, CH = 0, dpr = 1;
   // Art style (render only): painted (default), the two samurai looks of the same painted renderer, or classic (flat drawings).
-  const STYLES = { painted: 'Painted', samurai: 'Samurai', future: 'Future samurai', classic: 'Classic' };
-  let theme = (() => { try { const v = localStorage.getItem('settlers-theme'); return STYLES[v] ? v : 'painted'; } catch (e) { return 'painted'; } })();
+  const STYLES = { future: 'Future samurai', samurai: 'Samurai', painted: 'Medieval landscape', classic: 'Retro' };
+  let theme = (() => { try { const v = localStorage.getItem('settlers-theme'); return STYLES[v] ? v : 'future'; } catch (e) { return 'future'; } })();
   let painted = false;               // set per frame: a painted look is chosen and its pictures are there
   if (Painted.has(theme)) Painted.load(theme);
   document.body.dataset.art = theme;
-  function setTheme(v) { theme = STYLES[v] ? v : 'painted'; document.body.dataset.art = theme; try { localStorage.setItem('settlers-theme', theme); } catch (e) {} if (Painted.has(theme)) Painted.load(theme); if (g) draw(); }
+  function setTheme(v) { theme = STYLES[v] ? v : 'future'; document.body.dataset.art = theme; try { localStorage.setItem('settlers-theme', theme); } catch (e) {} if (Painted.has(theme)) Painted.load(theme); if (g) draw(); }
   const view = () => ({ T, sx, sy, dpr, BT, hash });
   const cam = { x: 20, y: 20 };
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
@@ -895,7 +895,7 @@
   g = S.newGame({ difficulty, size: mapSize });
   centerOn(g.tcs[0].cx, g.tcs[0].cy); renderPanel(true);
   GameUI.init({
-    video: { label: 'Art style', def: 'painted', hint: 'Painted: a painted landscape with forests, cliffs and weather. Samurai: feudal Japan in autumn light. Future samurai: neon-lit Japan at twilight. Classic: flat drawings.', styles: Object.keys(STYLES).map(k => ({ v: k, l: STYLES[k] })), get: () => theme, set: setTheme },
+    video: { label: 'Theme', def: 'future', hint: 'Future samurai: neon-lit Japan at twilight. Samurai: feudal Japan in autumn light. Medieval landscape: forests, cliffs and weather. Retro: flat drawings.', styles: Object.keys(STYLES).map(k => ({ v: k, l: STYLES[k] })), get: () => theme, set: setTheme },
     title: 'Conquering Settlers', version: S.VERSION + ' \u00b7 conquering settlers', keyPrefix: 'settlers-',
     replayHint: 'Paste a replay code (' + S.CODE + '.\u2026)', quitKeepsGame: true, onQuit: saveGame, beforeWipe: () => { noSave = true; clearSave(); },
     restartHint: 'Reloads the app, keeps your progress',
