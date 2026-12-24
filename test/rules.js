@@ -354,7 +354,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   const run2 = lvl => { const gd = S.newGame({ seed: 3 }); gd.ai.nextWave = 1e9; gd.rl[0][0] = lvl; const a = S.addUnit(gd, 0, 's', 20.5, 20.5), e = S.addUnit(gd, 1, 's', 21.5, 20.5); e.dx = -1; a.dx = -1; a.cd = 1e6; let t = 0; while (a.hp === a.mhp && t++ < 100) S.tick(gd); return a.mhp - a.hp; };
   const a0 = run2(0), a9 = run2(9); ok(Math.abs(a0 / a9 - 1.54) < 0.01, 'level 9 swordsmen take 35% less damage (' + a0 + ' -> ' + a9 + ')');
   // replay code of research
-  ok(S.encodeReplay(g, 'T').split('.')[0] === 'CS9', 'replay codes start with CS9');
+  ok(S.encodeReplay(g, 'T').split('.')[0] === 'CS10', 'replay codes start with CS10');
   // the AI builds an armory and researches over a long game
   const ga = S.newGame({ seed: 9 }); ga.tcs[0].hp = ga.tcs[0].mhp = 1e9; ga.ai.nextWave = 1e9; run(ga, 1100);
   const aa = ga.bl.find(b => !b.dead && b.o === 1 && b.k === 'armory'); ok(!!aa, 'the enemy builds an armory'); ok(ga.rl[1][0] + ga.rl[1][1] >= 2, 'and researches (levels ' + ga.rl[1].join('/') + ')'); ok(ga.rl[0][0] === 0, 'your levels are yours alone');
@@ -558,12 +558,12 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   }
   ok(okDef >= 1, 'defenders walk to a soldier that attacks a guard tower');
   { const g = S.newGame({ seed: 5 }); g.ai.nextWave = 1e9; run(g, 600); ok(g.un.every(u => !u.df), 'no defenders before the first wave has left'); }
-  { const g = S.newGame({ seed: 5 }); g.rs[1] = [9999, 9999, 9999, 9999]; g.ai.nextWave = 1e9; g.ai.n = 2; run(g, 900); ok(g.un.filter(u => u.o === 1 && u.df && u.hp > 0).length === 2, 'exactly two defender squads'); g.ai.nextWave = g.tick + 1; g.ai.force = 1; run(g, 3); ok(g.un.filter(u => u.o === 1 && u.raid).every(u => !u.df), 'defenders are not sent on waves'); }
+  { const g = S.newGame({ seed: 5, rules: 9 }); g.rs[1] = [9999, 9999, 9999, 9999]; g.ai.nextWave = 1e9; g.ai.n = 2; run(g, 900); ok(g.un.filter(u => u.o === 1 && u.df && u.hp > 0).length === 2, 'exactly two defender squads'); g.ai.nextWave = g.tick + 1; g.ai.force = 1; run(g, 3); ok(g.un.filter(u => u.o === 1 && u.raid).every(u => !u.df), 'defenders are not sent on waves'); }
 }
 
 // round 7: tall towers, a wide ring of guard towers, carriers measured on foot, squads that do not jam, rally point during construction
 {
-  ok(S.VERSION === 'rules 9', 'version is rules 9');
+  ok(S.VERSION === 'rules 10', 'version is rules 10');
   const T = S.BT.tower;
   ok(T.w === 1 && T.h === 2, 'a tower is one tile wide and two tall');
   ok(T.hp === 450 && T.shoot.join() === '7.5,24,36' && T.cost.join() === '20,0,40,0' && T.ct === 360, 'tower hit points, range, damage, cost and build time are unchanged');

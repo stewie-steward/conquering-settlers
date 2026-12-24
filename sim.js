@@ -4,10 +4,11 @@
 (function (root) {
   'use strict';
   const TPS = 30, DT = 1 / TPS;
-  const RULES = 9, VERSION = 'rules ' + RULES, CODE = 'CS' + RULES;     // new games use RULES; replay codes start with CODE
+  const RULES = 10, VERSION = 'rules ' + RULES, CODE = 'CS' + RULES;     // new games use RULES; replay codes start with CODE
   // A game keeps the rules it was started with (g.rules): games and replay codes of rules 8 go on exactly as before. Everything rules 9 added asks g.rules >= 9:
   // trading at the town center (both sides), squads that stand still help an attacked building (both sides), and the size of a wave is known 90 s ahead.
-  const KNOWN = [8, 9], knows = r => KNOWN.includes(r);
+  // Rules 10 changed only how the enemy plays (AI10): it trades steadily for what it is short of, keeps more squads at home and sends no wave while your army stands at its village. On Hard it also builds more.
+  const KNOWN = [8, 9, 10], knows = r => KNOWN.includes(r);
   const TRADE = { give: 20, get: 10 };    // one lot: 20 of one good for 10 of another, the same for both sides
   const GUARD_R = 14, GUARD_SEE = 10;      // squads that stand still within GUARD_R tiles of an attacked building walk to the attackers within GUARD_SEE tiles of it
   const SIZES = { small: 72, normal: 96, large: 128 };
@@ -912,7 +913,7 @@
     const u = spawnSoldier(g, b, k);
     if (b.o === 1) { const ai = g.ai, f = nearestFree(g, ai.rally[0] + ((u.id % 5) - 2) * 2, ai.rally[1] + ((u.id % 3) - 1) * 2, 9, claimedTiles(g, 1, u)); if (f) { u.hx = f[0] + 0.5; u.hy = f[1] + 0.5; u.dx = u.hx; u.dy = u.hy; } }          // a free tile of its own for every squad, never a rock
     else g.ev.push({ k: 'squad', id: u.id, tick: g.tick });
-    if (b.o === 1) { let nd = 0; for (const x of g.un) if (x.o === 1 && x.df && x.hp > 0) nd++; if (nd < NDEF && g.ai.n >= 1) u.df = 1; }       // after the first wave left, the next two squads (and replacements) stay home as defenders
+    if (b.o === 1) { let nd = 0; for (const x of g.un) if (x.o === 1 && x.df && x.hp > 0) nd++; if (nd < (g.rules >= 10 ? Math.min(AI10[g.difficulty].def, NDEF + (g.ai.n >> 1)) : NDEF) && g.ai.n >= 1) u.df = 1; }       // after the first wave left, the next two squads (and replacements) stay home as defenders
     b.todo = 0; b.q = 0;
   }
 
@@ -923,6 +924,10 @@
   // (centre, then +-22, +-44, +-65 degrees, about 7 tiles apart, so their 7.5-tile ranges overlap into one line), then three on the sides and the back, 12 tiles out. They are built in this order.
   const RING = [[1, 0, 19], [0.927, 0.375, 19], [0.927, -0.375, 19], [0.719, 0.695, 19], [0.719, -0.695, 19], [0.423, 0.906, 19], [0.423, -0.906, 19], [-0.707, 0.707, 12], [-0.707, -0.707, 12], [-1, 0, 12]];
   const WAVE_SHARE = 0.6;                              // share of the home army (without the defenders) a wave from number 4 on takes along, at least
+  // rules 10, the enemy's play per difficulty. every: ticks between two trades, lots: most lots per trade, def: most squads kept at home as defenders,
+  // all: share of the home army a wave takes along when it is clearly stronger than your defence, grow: more foresters, hunters, barracks and archeries (paid like yours)
+  const AI10 = { easy: { every: 60, lots: 1, def: 5, all: 0.6, grow: false }, normal: { every: 60, lots: 1, def: 5, all: 0.6, grow: false }, hard: { every: 60, lots: 99, def: 5, all: 0.9, grow: true } };
+  const BARTER = { short: 45, keep: 110, fill: 90 };   // it buys a good below 45, up to 90, and keeps at least 110 of the good it gives
   const NDEF = 2;                                     // squads that stay at home as defenders and are not sent on waves
   function initAI(g) {
     const E = g.tcs[1], dm = g.dm;
@@ -986,16 +991,19 @@
     const prods = mine.filter(b => BT[b.k].prod != null).length;
     if (cnt('store') * 3 + 3 < prods && cnt('store') < 5) { if (build('store', 0)) return; }
     // the resources it is short of, the scarcest first; the first one it can do something about gets a producer (or a miner switched over)
+    const more = g.rules >= 10 && AI10[g.difficulty].grow;
+    if (more && cnt('forester') * 3 < cnt('timber') && cnt('forester') < 4 && build('forester', 0)) return;          // woods for its camps
     const order = [0, 1, 2, 3].filter(i => rs[i] < GROW_TARGET[i]).sort((x, y) => rs[x] / GROW_TARGET[x] - rs[y] / GROW_TARGET[y] || x - y);
     for (const w of order) {
-      if (w === TM) { if (cnt('timber') < lim(3, 80, 12) && build('timber', 0)) return; }
-      else if (w === FD) { if (cnt('hunter') < lim(2, 180, 5) && build('hunter', 0)) return; }
+      if (w === TM) { if (cnt('timber') < (more ? lim(3, 120, 8) : lim(3, 80, 12)) && build('timber', 0)) return; }
+      else if (w === FD) { if (cnt('hunter') < (more ? lim(2, 90, 9) : lim(2, 180, 5)) && build('hunter', 0)) return; }
       else {
         const want = w === OR ? 1 : 0, from = want ? stoneM : oreM;
         if (rs[want ? ST : OR] > 100 && from.length >= 2) { const m = from.find(b => b.done && b.out === 0 && countNear(g, b.cx, b.cy, BT.miner.rad, (gg, i) => gg.ter[i] === (want ? ORE : ROCK)) >= 2); if (m) { m.mode = want; m.ot = want ? OR : ST; return; } }
         if (miners.length < lim(3, 90, 12) && build('miner', want)) return;
       }
     }
+    if (more && secs > 400 && rs[0] > 100 && rs[1] > 100 && rs[2] > 80) { const k = cnt('barracks') <= cnt('archery') ? 'barracks' : 'archery'; if (cnt(k) < 5 && build(k, 0)) return; }
     if (rs[0] + rs[1] + rs[2] + rs[3] > 350) {
       if (cnt('archery') < 4 && secs > 400) { if (build('archery', 0)) return; }
       if (cnt('barracks') < 3 && secs > 600 && rs[3] > 60) { if (build('barracks', 0)) return; }
@@ -1007,6 +1015,13 @@
     for (let i = 0; i < 4; i++) { const v = rs[i] / GROW_TARGET[i]; if (v < lv) { lv = v; lo = i; } if (v > hv) { hv = v; hi = i; } }
     if (lo < 0 || hi < 0) return;
     const n = Math.min(Math.floor((rs[hi] - 1.5 * GROW_TARGET[hi]) / TRADE.give), Math.ceil((GROW_TARGET[lo] - rs[lo]) / TRADE.get)); if (n > 0) trade(g, 1, hi, lo, n);
+  }
+  // rules 10: a good that has run short is bought with the good it has most of, a little at a time
+  function aiBarter(g) {
+    const p = AI10[g.difficulty]; if ((g.tick - 30) % p.every) return;
+    const rs = g.rs[1]; let lo = 0, hi = 0; for (let i = 1; i < 4; i++) { if (rs[i] < rs[lo]) lo = i; if (rs[i] > rs[hi]) hi = i; }
+    if (rs[lo] >= BARTER.short) return;
+    const n = Math.min(p.lots, Math.floor((rs[hi] - BARTER.keep) / TRADE.give), Math.ceil((BARTER.fill - rs[lo]) / TRADE.get)); if (n > 0) trade(g, 1, hi, lo, n);
   }
   function aiTick(g) {
     const ai = g.ai, tick = g.tick, rs = g.rs[1];
@@ -1023,7 +1038,7 @@
       }
     }
     if (tick % 60 === 0) { let dueNow = false; for (const e of ai.slots) if (!e.id && tick >= e.at && tick - e.at <= 120 * TPS && !(e.k === 'tower' && e.dir >= 2)) { dueNow = true; break; } if (!dueNow) aiGrow(g); }          // beyond the fixed plan: grow where it is short
-    if (g.rules >= 9 && tick % 60 === 30) aiTrade(g);
+    if (g.rules >= 9 && tick % 60 === 30) { if (g.rules >= 10) aiBarter(g); else aiTrade(g); }
     if (g.rules >= 9 && !ai.plan && tick >= ai.nextWave - WAVE_NOTICE) planWave(g);
     // due: a building the plan wants now and the AI cannot pay yet, so it does not spend its money on soldiers
     let due = false; for (const e of ai.slots) if (!e.id && tick >= e.at && tick - e.at <= 120 * TPS && !(e.k === 'tower' && e.dir >= 2)) { due = true; break; }
@@ -1124,8 +1139,13 @@
   // Is it a good time to send a wave? Waves 1-3 go on the timer as before. From wave 4 on the enemy checks what it would meet: with less than 90% of your defence it waits (up to a minute, it keeps building),
   // and with more than 180% it does not wait for the timer's last half minute. Returns true when the wave should leave now.
   const WAVE_WAIT = 60 * TPS, WAVE_MIN = 0.9, WAVE_EARLY = 1.8;
+  function besieged(g) {                               // rules 10: 10 or more of your soldiers within 30 tiles of its town center
+    const E = g.tcs[1]; let n = 0; for (const u of g.un) { if (u.o !== 0 || u.hp <= 0 || UT[u.k].civ) continue; const dx = u.x - E.cx, dy = u.y - E.cy; if (dx * dx + dy * dy < 900) n += figs(u); }
+    return n >= 10;
+  }
   function waveReady(g) {
     const ai = g.ai, n = ai.n + 1; if (n < 4 || ai.force) return true;
+    if (g.rules >= 10 && besieged(g)) return false;          // its army is needed at home
     const late = g.tick - ai.nextWave, pa = armyPower(g, 1, true), pd = defencePower(g);
     ai.ratio = pa / pd;
     if (late >= 0) return pa >= WAVE_MIN * pd || late >= WAVE_WAIT;
@@ -1133,11 +1153,12 @@
   }
   // rules 9: 90 s before a wave is due the enemy decides how many squads it will send, and keeps to it within a fifth. ai.plan = { squads, size } is what the clock shows
   const WAVE_NOTICE = 90 * TPS;
+  const allShare = g => g.rules >= 10 ? AI10[g.difficulty].all : 0.9;
   function planWave(g) {
     const ai = g.ai, n = ai.n + 1; let sz = Math.floor((3 + 2 * n) * g.dm * (ai.strong ? 1.9 : 1)), pool = 0, m = 0;
     for (const u of g.un) if (u.o === 1 && !UT[u.k].civ && !u.raid && !u.df && u.hp > 0) { pool += figs(u); m++; }
     for (const b of g.bl) if (!b.dead && b.o === 1 && b.done && BT[b.k].train) { m++; pool += GSIZE; }          // every barracks and archery has one more squad ready by then
-    if (n >= 4) sz = Math.max(sz, Math.floor(pool * (armyPower(g, 1, true) / defencePower(g) > 1.3 ? 0.9 : WAVE_SHARE)));
+    if (n >= 4) sz = Math.max(sz, Math.floor(pool * (armyPower(g, 1, true) / defencePower(g) > 1.3 ? allShare(g) : WAVE_SHARE)));
     const squads = Math.max(1, Math.min(m, Math.ceil((sz - 2) / GSIZE))); ai.plan = { squads, size: squads * GSIZE, at: g.tick };
   }
   function launchWave(g) {
@@ -1145,7 +1166,7 @@
     let sz = Math.floor((3 + 2 * n) * dm * (ai.strong ? 1.9 : 1));
     const pool = [];
     for (const u of g.un) if (u.o === 1 && !UT[u.k].civ && !u.raid && !u.df && u.hp > 0) pool.push(u);
-    if (n >= 4) { let pf = 0; for (const u of pool) pf += figs(u); sz = Math.max(sz, Math.floor(pf * (ai.ratio > 1.3 ? 0.9 : WAVE_SHARE))); }       // from wave 4 on it sends most of the army it has at home, not only a fixed number
+    if (n >= 4) { let pf = 0; for (const u of pool) pf += figs(u); sz = Math.max(sz, Math.floor(pf * (ai.ratio > 1.3 ? allShare(g) : WAVE_SHARE))); }       // from wave 4 on it sends most of the army it has at home, not only a fixed number
     pool.sort((a, b) => (b.k === 'k') - (a.k === 'k') || a.id - b.id);
     if (!pool.length && g.tick < ai.nextWave + 120 * TPS) return;     // no squad ready yet: the wave waits for the first one
     const send = []; let sent = 0;                                     // wave sizes are in soldiers; squads go until the size is (nearly) reached
