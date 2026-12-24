@@ -1,5 +1,5 @@
 // A scripted player used by the balance runs and the browser smoke checks.
-// makeBot(Sim, { mode: 'passive' | 'econ' | 'defend' | 'attack', attackAt: army size }) -> { step(g) }  (call every second of game time)
+// makeBot(Sim, { mode: 'passive' | 'econ' | 'defend' | 'attack', attackAt: army size, trade: false = never trades }) -> { step(g) }  (call every second of game time)
 (function (root) {
   function makeBot(S, o) {
     o = o || {}; const mode = o.mode || 'attack', attackAt = o.attackAt || 24;
@@ -35,6 +35,11 @@
     }
     function step(g) {
       if (g.over || mode === 'passive') return;
+      if (g.rules >= 9 && o.trade !== false && g.tick % 60 === 0) {          // trade like a careful player: what is short for what lies around
+        const r = g.res; let lo = 0, hi = 0; for (let i = 1; i < 4; i++) { if (r[i] < r[lo]) lo = i; if (r[i] > r[hi]) hi = i; }
+        const n = r[hi] > 450 ? Math.ceil((r[hi] - 400) / S.TRADE.give) : 0, m = r[lo] < 50 && r[hi] > 170 ? Math.min(Math.floor((r[hi] - 110) / S.TRADE.give), Math.ceil((90 - r[lo]) / S.TRADE.get)) : 0;
+        if (lo !== hi && Math.max(n, m) > 0) S.act(g, { a: 'k', f: hi, t: lo, n: Math.min(99, Math.max(n, m)) });
+      }
       // keep the stock bounded in what we wait for: build the first missing item of the plan we can afford
       const have = {}; for (const k in S.BT) have[k] = cnt(g, k);
       for (const [k, n] of WANT) {
@@ -44,6 +49,11 @@
         if (tryBuild(g, k, have[k])) have[k]++;
         break;      // wait for resources rather than skip ahead
       }
+      if (o.trade !== undefined && g.tick % 300 === 0 && have.store >= 1) {          // one good runs dry while others lie around: another producer for it
+        const r = g.res; let lo = 0; for (let i = 1; i < 4; i++) if (r[i] < r[lo]) lo = i; const k = ['timber', 'hunter', 'miner', 'miner'][lo];
+        if (r[lo] < 50 && Math.max(...r) > 150 && have[k] < 9 && tryBuild(g, k, lo === 2 ? have[k] - have[k] % 2 : lo === 3 ? have[k] | 1 : have[k])) have[k]++;
+      }
+      if (o.trade !== undefined && WANT.every(([k, n]) => have[k] >= n)) for (const k of ['barracks', 'archery']) if (have[k] < 6 && g.res.every(v => v > 150)) { tryBuild(g, k, have[k]); break; }          // rich in everything: more places to recruit
       // upgrades and repairs, like a careful player: the least upgraded producer or recruiting building gets its next level once the plan is done
       if (g.tick % 90 === 0 && !(WANT.some(([k, n]) => have[k] < n && !(mode === 'econ' && !ECON.includes(k)) && !(k === 'tower' && mode !== 'defend' && mode !== 'attack')))) {
         const cap = Math.min(9, 1 + Math.floor(g.tick / S.TPS / 150)); let pick = null;

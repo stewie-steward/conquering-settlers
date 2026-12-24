@@ -4,7 +4,12 @@
 (function (root) {
   'use strict';
   const TPS = 30, DT = 1 / TPS;
-  const VERSION = 'rules 8', CODE = 'CS8';              // replay codes of this rules version start with CODE
+  const RULES = 9, VERSION = 'rules ' + RULES, CODE = 'CS' + RULES;     // new games use RULES; replay codes start with CODE
+  // A game keeps the rules it was started with (g.rules): games and replay codes of rules 8 go on exactly as before. Everything rules 9 added asks g.rules >= 9:
+  // trading at the town center (both sides), squads that stand still help an attacked building (both sides), and the size of a wave is known 90 s ahead.
+  const KNOWN = [8, 9], knows = r => KNOWN.includes(r);
+  const TRADE = { give: 20, get: 10 };    // one lot: 20 of one good for 10 of another, the same for both sides
+  const GUARD_R = 14, GUARD_SEE = 10;      // squads that stand still within GUARD_R tiles of an attacked building walk to the attackers within GUARD_SEE tiles of it
   const SIZES = { small: 72, normal: 96, large: 128 };
   const DIFFICULTY = { easy: 0.75, normal: 1, hard: 1.3 };
   const TM = 0, FD = 1, ST = 2, OR = 3;                 // resource indices: timber, food, stone, ore
@@ -279,7 +284,7 @@
   }
   function addUnit(g, o, k, x, y) {
     const d = UT[k];
-    const hp = d.hp * (d.fig || 1), u = { id: g.nid++, o, k, x, y, hp, mhp: hp, b: 0, st: 0, tm: 0, c: 0, ct: 0, path: null, pi: 0, pg: -1, tg: 0, dx: -1, dy: -1, cd: 0, grp: 0, raid: 0, df: 0, hx: -1, hy: -1, pw: 0, rp: 0, sl: 0, mi: 0, sm: 1, pc: 0, wp: null, wi: 0, to: 0 };
+    const hp = d.hp * (d.fig || 1), u = { id: g.nid++, o, k, x, y, hp, mhp: hp, b: 0, st: 0, tm: 0, c: 0, ct: 0, path: null, pi: 0, pg: -1, tg: 0, dx: -1, dy: -1, cd: 0, grp: 0, raid: 0, df: 0, hx: -1, hy: -1, pw: 0, rp: 0, sl: 0, mi: 0, sm: 1, pc: 0, wp: null, wi: 0, to: 0, gd: 0, gh: 0 };
     g.un.push(u); g.ent.set(u.id, u);
     return u;
   }
@@ -412,7 +417,7 @@
     const difficulty = DIFFICULTY[o.difficulty] ? o.difficulty : 'normal';
     const size = SIZES[o.size] ? o.size : 'normal';
     const N = SIZES[size], n2 = N * N;
-    const g = { seed, difficulty, size, N, dm: DIFFICULTY[difficulty], rng: mulberry32(seed), tick: 0, over: false, won: false,
+    const g = { rules: knows(o.rules) ? o.rules : RULES, seed, difficulty, size, N, dm: DIFFICULTY[difficulty], rng: mulberry32(seed), tick: 0, over: false, won: false,
       ter: new Uint8Array(n2), amt: new Int16Array(n2), occ: new Int32Array(n2), blk: new Uint8Array(n2), blkM: new Uint8Array(n2), noreach: new Int32Array(n2),
       bl: [], un: [], slots: [[], [], [], [], []], sdest: [null, null, null, null, null, null], rl: [[0, 0], [0, 0]], bv: 0, ent: new Map(), nid: 1, rs: [START_RES.slice(), START_RES.slice()], sap: [], ev: [], fx: [], moves: [], pbud: [0, 0], dirty: 1,
       kills: 0, bkills: 0, lost: 0, built: 0, waveLog: [], milN: [0, 0], base: null, ai: null, trainingN: 0, wkey: -1 };
@@ -540,10 +545,16 @@
         const c = upCost(b); if (!canAfford(g, c)) return 'res';
         pay(g, c, 1); b.lv++; if (b.k === 'tc' && b.lv % 2 === 1) spawnCrew(g, b); return null;
       }
+      case 'k': {            // trade at the town center: n lots of good f for good t
+        if (g.rules < 9) return 'type';
+        const good = v => v === 0 || v === 1 || v === 2 || v === 3; if (!good(a.f) || !good(a.t) || a.f === a.t || !num(a.n) || a.n < 1 || a.n > 99 || a.n !== Math.floor(a.n)) return 'none';
+        return trade(g, 0, a.f, a.t, a.n) ? null : 'res';
+      }
       case 'o': { const b = g.ent.get(a.id); if (!b || b.o !== 0 || b.k !== 'miner') return 'none'; b.mode = b.mode ? 0 : 1; if (b.out === 0) b.ot = b.mode ? OR : ST; return null; }
     }
     return 'type';
   }
+  function trade(g, o, f, t, n) { const r = g.rs[o]; if (r[f] < TRADE.give * n) return false; r[f] -= TRADE.give * n; r[t] += TRADE.get * n; return true; }
   // coordinates of a move / rally order are clamped to the map and made whole numbers before they are logged: a tap beside the map (zoomed out) used to log e.g. x = -3, which the replay code could not hold ("invalid code")
   // slot = player slot (SPEC S): single player has only slot 0
   function act(g, a, slot) {
@@ -565,7 +576,7 @@
       for (let c = 0; c < row.length; c++) {
         const lat = (c - (row.length - 1) / 2) * 2, fw = ((rows - 1) / 2 - r) * 2, ox = Math.round(lx * lat + fx * fw), oy = Math.round(ly * lat + fy * fw);
         const f = nearestFree(g, x + ox, y + oy, 4, used) || nearestFree(g, x, y, 10, used) || nearestFree(g, x, y, 10); if (!f) continue;
-        used[f[1] * g.N + f[0]] = true; const u = row[c].u; u.dx = f[0] + 0.5; u.dy = f[1] + 0.5; u.path = null; u.tg = 0; u.raid = raid ? 1 : 0; u.pw = 0; u.hx = -1; u.wp = null; u.wi = 0;
+        used[f[1] * g.N + f[0]] = true; const u = row[c].u; u.dx = f[0] + 0.5; u.dy = f[1] + 0.5; u.path = null; u.tg = 0; u.raid = raid ? 1 : 0; u.pw = 0; u.hx = -1; u.wp = null; u.wi = 0; u.gd = 0;
       }
     }
   }
@@ -663,7 +674,29 @@
     }
     if (nextWp(g, u)) return;
     if (u.raid) { raidNext(g, u); return; }
+    if (u.gd) { guardHome(g, u); return; }
     if (u.hx >= 0 && (g.tick + u.id) % 30 === 0) { const hx = u.hx - u.x, hy = u.hy - u.y; if (hx * hx + hy * hy > 36) { u.dx = u.hx; u.dy = u.hy; u.path = null; u.pw = 0; } }
+  }
+  // ---- helping (rules 9): squads that stand still walk to the attackers of a building near them and come back afterwards; a squad on its way keeps its order ----
+  // u.gd: 0 nothing, 1 helping, 2 on the way back; u.gh = 1: its place (u.hx, u.hy) was only remembered for this
+  function guards(g) {
+    for (const b of g.bl) {
+      if (b.dead || g.tick - b.ht > 45) continue;
+      let foe = null, fd = GUARD_SEE; for (const u of g.un) { if (u.o === b.o || u.hp <= 0 || UT[u.k].civ) continue; const d = rectDist(b, u.x, u.y); if (d < fd) { fd = d; foe = u; } }
+      if (!foe) continue;
+      const used = {}, fx = Math.floor(foe.x), fy = Math.floor(foe.y);
+      for (const u of g.un) {
+        if (u.o !== b.o || u.hp <= 0 || UT[u.k].civ || u.raid || u.tg || u.wp || (u.dx >= 0 && u.gd !== 2) || rectDist(b, u.x, u.y) > GUARD_R) continue;
+        const f = nearestFree(g, fx, fy, 4, used); if (!f) continue; used[f[1] * g.N + f[0]] = true;
+        if (u.hx < 0) { u.hx = u.x; u.hy = u.y; u.gh = 1; } else if (!u.gd) u.gh = 0;
+        u.gd = 1; u.dx = f[0] + 0.5; u.dy = f[1] + 0.5; u.path = null; u.pw = 0;
+      }
+    }
+  }
+  function guardHome(g, u) {
+    const dx = u.hx - u.x, dy = u.hy - u.y;
+    if (u.gd === 2 || u.hx < 0 || dx * dx + dy * dy < 2.25) { u.gd = 0; if (u.gh) { u.hx = -1; u.gh = 0; } return; }
+    if ((g.tick + u.id) % 30 === 0) { u.gd = 2; u.dx = u.hx; u.dy = u.hy; u.path = null; u.pw = 0; }
   }
   // a raider on a detour (u.wp = list of tiles, u.wi = next one) walks leg by leg; each unit gets its own free tile near the waypoint
   function nextWp(g, u) {
@@ -895,7 +928,7 @@
     const E = g.tcs[1], dm = g.dm;
     const first = dm < 1 ? 330 : dm > 1 ? 230 : 270;
     const rc = [Math.round(E.cx - 8), Math.round(E.cy + 8)];
-    g.ai = { slots: AI_PLAN.map(p => ({ k: p[0], at: p[1] * TPS, mode: p[2] | 0, dir: p[3] | 0, id: 0, fail: 0 })), nextWave: first * TPS, nextUp: 260 * TPS, nextRes: 0, n: 0, strong: false, heavy: 0, rally: rc, nextDef: 0, ratio: 1 };
+    g.ai = { slots: AI_PLAN.map(p => ({ k: p[0], at: p[1] * TPS, mode: p[2] | 0, dir: p[3] | 0, id: 0, fail: 0 })), nextWave: first * TPS, nextUp: 260 * TPS, nextRes: 0, n: 0, strong: false, heavy: 0, rally: rc, nextDef: 0, ratio: 1, plan: null };
   }
   function reachOf(g, o, cx, cy, margin) {       // is a finished storage of o close enough to collect from a building at (cx, cy)? (straight line; the AI uses walkReach, the walking distance)
     for (const b of g.bl) { if (b.dead || b.o !== o || !b.done || !BT[b.k].store) continue; const dx = b.cx - cx, dy = b.cy - cy, R = BT[b.k].R - margin; if (dx * dx + dy * dy <= R * R) return true; }
@@ -968,6 +1001,13 @@
       if (cnt('barracks') < 3 && secs > 600 && rs[3] > 60) { if (build('barracks', 0)) return; }
     }
   }
+  // rules 9: the enemy may trade as well, at your price: what it is short of for what it has too much of
+  function aiTrade(g) {
+    const rs = g.rs[1]; let lo = -1, hi = -1, lv = 0.6, hv = 2;
+    for (let i = 0; i < 4; i++) { const v = rs[i] / GROW_TARGET[i]; if (v < lv) { lv = v; lo = i; } if (v > hv) { hv = v; hi = i; } }
+    if (lo < 0 || hi < 0) return;
+    const n = Math.min(Math.floor((rs[hi] - 1.5 * GROW_TARGET[hi]) / TRADE.give), Math.ceil((GROW_TARGET[lo] - rs[lo]) / TRADE.get)); if (n > 0) trade(g, 1, hi, lo, n);
+  }
   function aiTick(g) {
     const ai = g.ai, tick = g.tick, rs = g.rs[1];
     if (g.tcs[1].dead) return;
@@ -983,6 +1023,8 @@
       }
     }
     if (tick % 60 === 0) { let dueNow = false; for (const e of ai.slots) if (!e.id && tick >= e.at && tick - e.at <= 120 * TPS && !(e.k === 'tower' && e.dir >= 2)) { dueNow = true; break; } if (!dueNow) aiGrow(g); }          // beyond the fixed plan: grow where it is short
+    if (g.rules >= 9 && tick % 60 === 30) aiTrade(g);
+    if (g.rules >= 9 && !ai.plan && tick >= ai.nextWave - WAVE_NOTICE) planWave(g);
     // due: a building the plan wants now and the AI cannot pay yet, so it does not spend its money on soldiers
     let due = false; for (const e of ai.slots) if (!e.id && tick >= e.at && tick - e.at <= 120 * TPS && !(e.k === 'tower' && e.dir >= 2)) { due = true; break; }
     // upgrades: now and then the least upgraded building of a kind gets its next level
@@ -1089,6 +1131,15 @@
     if (late >= 0) return pa >= WAVE_MIN * pd || late >= WAVE_WAIT;
     return late >= -30 * TPS && pa >= WAVE_EARLY * pd;
   }
+  // rules 9: 90 s before a wave is due the enemy decides how many squads it will send, and keeps to it within a fifth. ai.plan = { squads, size } is what the clock shows
+  const WAVE_NOTICE = 90 * TPS;
+  function planWave(g) {
+    const ai = g.ai, n = ai.n + 1; let sz = Math.floor((3 + 2 * n) * g.dm * (ai.strong ? 1.9 : 1)), pool = 0, m = 0;
+    for (const u of g.un) if (u.o === 1 && !UT[u.k].civ && !u.raid && !u.df && u.hp > 0) { pool += figs(u); m++; }
+    for (const b of g.bl) if (!b.dead && b.o === 1 && b.done && BT[b.k].train) { m++; pool += GSIZE; }          // every barracks and archery has one more squad ready by then
+    if (n >= 4) sz = Math.max(sz, Math.floor(pool * (armyPower(g, 1, true) / defencePower(g) > 1.3 ? 0.9 : WAVE_SHARE)));
+    const squads = Math.max(1, Math.min(m, Math.ceil((sz - 2) / GSIZE))); ai.plan = { squads, size: squads * GSIZE, at: g.tick };
+  }
   function launchWave(g) {
     const ai = g.ai, n = ai.n + 1, dm = g.dm;
     let sz = Math.floor((3 + 2 * n) * dm * (ai.strong ? 1.9 : 1));
@@ -1098,7 +1149,8 @@
     pool.sort((a, b) => (b.k === 'k') - (a.k === 'k') || a.id - b.id);
     if (!pool.length && g.tick < ai.nextWave + 120 * TPS) return;     // no squad ready yet: the wave waits for the first one
     const send = []; let sent = 0;                                     // wave sizes are in soldiers; squads go until the size is (nearly) reached
-    for (const u of pool) { if (sent >= sz - 2 && send.length) break; send.push(u); sent += figs(u); }
+    const most = ai.plan ? ai.plan.size * 1.2 : 1e9, least = ai.plan ? ai.plan.size * 0.88 : 0;
+    for (const u of pool) { if (send.length && (sent + figs(u) > most || (sent >= sz - 2 && sent >= least))) break; send.push(u); sent += figs(u); }
     ai.n = n;
     const flankRoll = g.rng() < FLANK_CHANCE;
     let flank = false;
@@ -1113,7 +1165,7 @@
       for (const u of send) u.hx = -1;
       if (ai.strong) ai.heavy = 0;
     }
-    g.waveLog.push({ n, strong: ai.strong, tick: g.tick, size: sent, squads: send.length, target: send.length ? 1 : 0, flank });
+    g.waveLog.push({ n, strong: ai.strong, tick: g.tick, size: sent, squads: send.length, target: send.length ? 1 : 0, flank, plan: ai.plan ? ai.plan.size : 0, notice: ai.plan ? g.tick - ai.plan.at : 0 }); ai.plan = null;
     if (send.length) g.ev.push({ k: 'wave', n, strong: ai.strong, size: sent, squads: send.length, tick: g.tick, flank });     // no message for a wave with nothing to send
     // schedule the next one; a strong wave is never one of the first three
     const iv = (100 + Math.floor(g.rng() * 40)) * (dm < 1 ? 1.2 : dm > 1 ? 0.85 : 1);
@@ -1182,6 +1234,7 @@
       if (u.k === 'w') workerTick(g, u); else if (u.k === 'c') carrierTick(g, u); else milTick(g, u);
     }
     separate(g);
+    if (g.rules >= 9 && g.tick % 15 === 7) guards(g);
     aiTick(g);
     // sweep the dead
     let dead = false; for (let i = 0; i < un.length; i++) if (un[i].hp <= 0) { dead = true; break; }
@@ -1224,11 +1277,12 @@
         case 'g': return T + 'g' + t36(a.s) + ',' + t36(a.id);
         case 'c': return T + 'c' + t36(a.s);
         case 'n': return T + 'n' + t36(a.x) + ',' + t36(a.y) + ',' + a.ids.map(t36).join(',');
+        case 'k': return T + 'k' + a.f + a.t + ',' + t36(a.n);
         case 'r': return T + 'r' + t36(a.id) + ',' + a.w;
         default: return T + a.a + t36(a.id);
       }
     });
-    return CODE + '.' + g.seed.toString(36) + '.' + name + '.' + g.tick.toString(36) + '.' + g.difficulty + '.' + g.size + '.' + mv.join('_');
+    return 'CS' + g.rules + '.' + g.seed.toString(36) + '.' + name + '.' + g.tick.toString(36) + '.' + g.difficulty + '.' + g.size + '.' + mv.join('_');
   }
   // ---- shared by the three games (the same text sits in each sim.js): clean up pasted replay text and recognise the code of another game ----
   const GAME_ID = 'settlers', SITE = 'https://stewie-steward.github.io/', OTHERS = { settlers: ['Conquering Settlers', 'conquering-settlers/'], storm: ['Castle Storm', 'castle-storm/'], strat: ['Col Strat', 'col-strat/'] };
@@ -1258,7 +1312,7 @@
     const fr = foreignCode(p); if (fr) return fr;
     const m0 = /^CS(\d+)$/.exec(p[0]);
     if (!m0) return { err: 'This does not look like a replay code (it starts with ' + CODE + '., ' + txt.length + ' characters pasted, it begins "' + txt.slice(0, 12) + '").' };
-    if (m0[0] !== CODE) return { err: 'This code was recorded with an older or newer version of the game (' + m0[0] + ', this one plays ' + CODE + '). Replays only run in the version they were recorded in.' };
+    if (!knows(+m0[1])) return { err: 'This code was recorded with an older or newer version of the game (' + m0[0] + ', this one plays ' + CODE + '). Replays only run in the version they were recorded in.' };
     if (p.length !== 7) return { err: 'The code is incomplete or has a stray dot: it has ' + p.length + ' parts, it needs 7 (CS7.seed.name.end.difficulty.size.moves). Copy it again with the Copy code button.' };
     const seed = parseInt(p[1], 36), end = parseInt(p[3], 36);
     if (!isFinite(seed) || !isFinite(end)) return { err: 'The seed or the end time in the code is not readable.' };
@@ -1276,14 +1330,15 @@
       else if ((m = new RegExp('^(' + B + '):c(' + B + ')$').exec(tok))) ev.push([P(m[1]), { a: 'c', s: P(m[2]) }]);
       else if ((m = new RegExp('^(' + B + '):n' + I + ',' + I + ',([0-9a-z,]+)$').exec(tok))) ev.push([P(m[1]), { a: 'n', x: P(m[2]), y: P(m[3]), ids: m[4].split(',').map(P) }]);
       else if ((m = new RegExp('^(' + B + '):r(' + B + '),([01])$').exec(tok))) ev.push([P(m[1]), { a: 'r', id: P(m[2]), w: +m[3] }]);
+      else if (+m0[1] >= 9 && (m = new RegExp('^(' + B + '):k([0-3])([0-3]),(' + B + ')$').exec(tok))) ev.push([P(m[1]), { a: 'k', f: +m[2], t: +m[3], n: P(m[4]) }]);
       else if ((m = new RegExp('^(' + B + '):([doteuxz])(' + B + ')$').exec(tok))) ev.push([P(m[1]), { a: m[2], id: P(m[3]) }]);
       else return { err: bad(i, tok) };
     }
     function bad(i, tok) { return 'Move ' + (i + 1) + ' of ' + toks.length + ' ("' + tok.slice(0, 24) + '") is not readable' + (i === toks.length - 1 ? ' - the code may have been cut off at the end, copy it again.' : '.'); }
-    return { rp: { seed, end, name: p[2], difficulty: p[4], size: p[5], events: ev } };
+    return { rp: { rules: +m0[1], seed, end, name: p[2], difficulty: p[4], size: p[5], events: ev } };
   }
   function decodeReplay(code) { const r = decodeReplayWhy(code); return r.rp || null; }
-  function newReplay(rp) { return { rp, g: newGame({ seed: rp.seed, difficulty: rp.difficulty, size: rp.size }), next: 0 }; }
+  function newReplay(rp) { return { rp, g: newGame({ rules: rp.rules, seed: rp.seed, difficulty: rp.difficulty, size: rp.size }), next: 0 }; }
   function replayTick(r) {
     const g = r.g, ev = r.rp.events;
     if (g.over || g.tick >= r.rp.end) return false;
@@ -1303,7 +1358,7 @@
   const rankOf = place => place === 1 ? RANKS[0] : place <= 3 ? RANKS[1] : RANKS[2];
   const unitsOf = (g, o) => g.un.filter(u => u.o === o && !UT[u.k].civ);
 
-  const api = { VERSION, TPS, DT, SIZES, DIFFICULTY, RNAME, GSIZE, figs, GRASS, WATER, ROCK, ORE, TREE, SAP, TREE_WOOD, SCORE, BT, BORDER, UT, START_RES,
+  const api = { RULES, KNOWN, knows, TRADE, GUARD_R, VERSION, TPS, DT, SIZES, DIFFICULTY, RNAME, GSIZE, figs, GRASS, WATER, ROCK, ORE, TREE, SAP, TREE_WOOD, SCORE, BT, BORDER, UT, START_RES,
     newGame, tick, act, apply, placeError, resNear, canAfford, moveGroup, scoreParts, score, secs, waveReady, armyPower, defencePower, encodeReplay, decodeReplay, decodeReplayWhy, CODE, newReplay, replayTick, hash, rankOf, RANKS,
     mulberry32, rectDist, unitsOf, rallyOf, astar, nearestFree, addBuilding, addUnit, connected, nearestEnemyBuilding, setBlk,
     MAXLV, WOOD_MIN, RESEARCH, rsCost, RS_DMG, RS_ARM, track, woodMap, isWood, upCost, repairCost, unitTicks, squadTicks, squadCost, slotIds, squadIds, bmult, lvMul, setSlot, reachOf, walkReach, walkMap, carryCap };

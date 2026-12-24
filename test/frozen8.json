@@ -1,0 +1,44 @@
+[
+ {
+  "code": "CS8.b.Old.go0.normal.small.0:btg,1n_u:bhh,1l_1o:bmd,1s_e6:btb,1j_186:bbd,1j_1n6:bmf,1r,1_1yu:bhi,1o_2d0:bwe,1h_2nu:btj,1j_32u:tk_370:bse,1n_3ru:bag,1i_460:bfg,1p_460:m5,i,1i_4l0:bhc,1w_4mo:m5,i,1i_4vu:tk_53c:m5,i,1i_596:t13_5k0:m5,i,1i_5ku:bwg,1g_60o:m5,i,1i_66i:bme,1p_6hc:m5,i,1i_6j0:m5,10,12_6ko:m5,x,15_6mc:m5,s,15_6o0:m5,o,15_6po:m5,j,15_6qi:tk_6rc:m5,i,17_6t0:m5,i,17_6uo:m5,h,18_6wc:m5,i,17_6y0:m5,i,17_6zo:m5,i,17_71c:t13_71c:m5,i,17_7i0:m5,i,1i_7yo:m5,i,1i_816:t13_8fc:m5,i,1i_8mu:tk_8ti:m5,10,z_8v6:m5,x,12_8wu:m5,t,15_8yi:m5,p,15_906:t13_906:m5,k,15_91u:m5,h,17_93i:m5,e,1a_956:m5,e,1a_9lu:m5,i,1i_a2i:m5,i,1i_a7i:t13_adc:tk_aj6:m5,i,1i_azu:m5,i,1i_b6i:m5,1p,g_be0:t13_beu:m5,1p,g_bn6:m5,1p,g_bvi:m5,1p,g_c26:tk_cc6:m5,i,1i_cd0:t13_csu:m5,i,1i_d9i:m5,i,1i_dfc:t13_dq6:m5,i,1i_dv6:tk_e6u:m5,i,1i_eec:t13_eni:m5,i,1i_f46:m5,i,1i_fdc:t13_fdc:m5,1p,g_fj6:m5,12,10_fku:m5,z,13_fmi:m5,z,16_fuu:m5,1p,g_g36:m5,1p,g_gbi:m5,1p,g_gcc:t13_gju:m5,1p,g",
+  "tick": 21600,
+  "hash": -1838774285,
+  "res": [
+   16,
+   246,
+   368,
+   2
+  ],
+  "buildings": 41,
+  "squads": 7,
+  "kills": 59
+ },
+ {
+  "code": "CS8.c.Old.fa0.hard.normal.0:bte,2a_u:bhc,2b_1o:bmj,1z_ci:btj,28_186:bbg,21_1ko:bmk,21,1_1x6:bhj,2a_2d0:bwh,1z_2lc:bth,2c_30c:bse,28_33o:tk_3ti:bam,22_3uc:bff,2d_42o:bhd,2e_460:m5,m,20_4mo:t13_4mo:m5,m,20_4ro:tk_53c:m5,m,20_5e6:bwi,1z_5k0:m5,m,20_5lo:t13_5ri:m5,1c,1r_5t6:bmi,1x_5t6:m5,1a,1v_5uu:m5,17,1y_5wi:m5,14,21_5y6:m5,10,25_5zu:m5,x,28_61i:m5,s,28_636:m5,o,28_64u:m5,j,27_66i:m5,i,27_686:m5,l,26_6ko:t13_6ou:m5,m,20_6wc:tk_75i:bbh,24_75i:m5,m,20_7m6:m5,m,20_7nu:bsg,2a_82u:m5,m,20_866:m5,1c,1r_870:bth,2f_87u:m5,1a,1v_89i:m5,17,1y_8b6:m5,14,21_8cu:m5,12,23_8ei:m5,12,23_8ji:bfj,2d_8v6:m5,m,20_8xo:tk_97o:t13_9bu:m5,m,20_9si:m5,m,20_9tc:m5,28,m_9xi:bam,25_a1o:m5,28,m_aa0:m5,28,m_ago:t13_aic:m5,28,m_aqo:m5,28,m_b0o:t2x_b1i:tk_b7c:m5,m,20_bo0:t13_bo0:m5,m,20_bzo:t2x_c4o:m5,m,20_cki:brd,21_clc:m5,m,20_cui:bwk,1x_cyo:r3n,0_d20:m5,m,20_d66:bmj,1v,1_dfc:r3n,1_dio:m5,m,20_doi:bhp,2a_dzc:m5,m,20_e2o:bsk,1t_e8i:r3n,0_e9c:bwl,1x_ea6:m5,1c,1q_ebu:m5,1b,1u_edi:m5,18,1x_ef6:m5,14,21_egu:m5,11,24_eii:u7_eii:m5,w,1k_ek6:m5,t,1n_el0:u8_elu:m5,p,1q_eni:u9_eni:m5,n,1s_ep6:m5,n,1s_equ:m5,n,1s_esi:m5,m,28_eu6:m5,i,27_evu:m5,k,26_exi:m5,k,26_ez6:m5,k,26_f0u:bhm,2c_f0u:m5,q,28_f2i:m5,q,28_f46:m5,q,28_f50:tk_f5u:m5,q,28_f7i:m5,q,28_f96:m5,q,28",
+  "tick": 19800,
+  "hash": -1331001641,
+  "res": [
+   28,
+   488,
+   0,
+   1
+  ],
+  "buildings": 66,
+  "squads": 3,
+  "kills": 53
+ },
+ {
+  "code": "CS8.d.Old.ci0.easy.large.0:btp,30_u:bhn,31_1o:bmt,2w_ci:btr,2y_17c:bbn,2s_1li:bmo,2o,1_1y0:bhq,2u_2gc:bwo,2q_2pi:btm,2q_3cu:tk_3do:bsp,2y_456:bav,2t_4mo:m5,s,2r_4ro:bfs,33_53c:tk_53c:m5,s,2r_596:bhm,2o_5k0:m5,s,2r_5mi:bwq,2p_60o:m5,s,2r_65o:bmt,2y_6hc:m5,s,2r_6y0:m5,s,2r_71c:tk_74o:t12_7eo:m5,s,2r_7vc:m5,s,2r_83o:t12_8c0:m5,s,2r_8ei:m5,18,27_8g6:m5,15,2a_8hu:m5,11,2e_8ji:m5,z,2f_8l6:m5,z,2f_8v6:tk_91u:m5,s,2r_92o:t12_9ii:m5,s,2r_9vu:bbk,2s_9z6:m5,s,2r_afu:m5,s,2r_ahi:bsr,30_awi:m5,s,2r_b1i:btt,2s_b4u:tk_bd6:m5,s,2r_bmc:bfq,33_btu:m5,s,2r_c0i:t12_c0i:m5,2w,o_c8u:m5,2w,o_ceo:baq,2r_ch6:m5,2w,o",
+  "tick": 16200,
+  "hash": -883519358,
+  "res": [
+   16,
+   414,
+   244,
+   20
+  ],
+  "buildings": 36,
+  "squads": 8,
+  "kills": 5
+ }
+]

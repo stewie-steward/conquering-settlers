@@ -148,7 +148,7 @@
 <script src="ui.js?9"></script>
 <script src="audio.js?9"></script>
 <script src="sounds.js?9"></script>
-<script src="sim.js"></script>
+<script src="sim.js?9"></script>
 <script src="paint.js"></script>
 <script src="frames.js"></script>
 <script src="figures.js?9"></script>
@@ -488,7 +488,7 @@
   const bAffordSig = b => { let s = ''; const d = BT[b.k]; if (d.train) s += S.canAfford(g, scale(UT[d.train].cost, S.GSIZE)) ? 'r' : '-'; if (d.up && b.lv < S.MAXLV) s += S.canAfford(g, S.upCost(b)) ? 'u' : '-'; if (b.hp < b.mhp) s += S.canAfford(g, S.repairCost(b)) ? 'e' : '-'; return s; };
   function structSig() {
     if (!g) return '';
-    let s = (deal ? 'D' + deal.t + deal.n + g.res.map(v => Math.floor(v / 30)) : '') + (mode ? 'P' + mode.k + mode.x + ',' + mode.y + mode.err + mode.m : '') + (rallyFor ? 'R' + rallyFor : '') + (sel ? sel.t + (sel.id || sel.n || '') : '') + '|';
+    let s = (deal ? 'D' + deal.t + deal.n + g.res.map(v => Math.floor(v / 20)) : '') + (mode ? 'P' + mode.k + mode.x + ',' + mode.y + mode.err + mode.m : '') + (rallyFor ? 'R' + rallyFor : '') + (sel ? sel.t + (sel.id || sel.n || '') : '') + '|';
     for (const k of S.BORDER) { s += S.canAfford(g, BT[k].cost) ? '1' : '0'; }
     for (let i = 0; i < 5; i++) s += '|' + S.slotIds(g, i).length;
     for (let w = 0; w < 2; w++) s += (sel && sel.t === 'b' ? S.canAfford(g, S.rsCost(w, g.rl[0][w] + 1)) ? 'y' : 'n' : '') + g.rl[0][w];
@@ -529,7 +529,7 @@
   function openDeal(t) { if (!g || rep || g.over || paused) return; mode = null; rallyFor = null; sel = null; deal = { t, n: deal ? deal.n : 1 }; renderPanel(true); }
   function panelDeal() {
     const t = deal.t, R = S.TRADE;
-    const h = document.createElement('div'); h.className = 'ttl'; h.innerHTML = '<span>Trade</span><small>3 for 1 &middot; at your town center, at once</small>'; panel.appendChild(h);
+    const h = document.createElement('div'); h.className = 'ttl'; h.innerHTML = '<span>Trade</span><small>' + R.give + ' for ' + R.get + ' &middot; at your town center, at once</small>'; panel.appendChild(h);
     const row = document.createElement('div'); row.className = 'scroll'; for (let i = 0; i < 4; i++) row.appendChild(chip(sign(i, 15) + S.RNAME[i], t === i ? 'gc on' : 'gc', () => { deal.t = i; renderPanel(true); }));
     row.appendChild(chip('x' + deal.n, 'gc', () => { deal.n = deal.n === 1 ? 5 : deal.n === 5 ? 20 : 1; renderPanel(true); })); panel.appendChild(row);
     const p = document.createElement('div'); p.className = 'hint'; p.textContent = 'You get ' + R.get * deal.n + ' ' + S.RNAME[t].toLowerCase() + '. Choose what you give for it:'; panel.appendChild(p);
@@ -585,7 +585,7 @@
     t.innerHTML = st; panel.appendChild(t);
     const row = document.createElement('div'); row.className = 'scroll';
     row.appendChild(btn('<b>Deselect</b>', '', () => { sel = null; rallyFor = null; renderPanel(true); }));
-    if (b.k === 'tc' && NEW(g)) row.appendChild(btn('<b>Trade</b><small>3 goods for 1</small>', 'go', () => openDeal(g.res.indexOf(Math.min(...g.res)))));
+    if (b.k === 'tc' && NEW(g)) row.appendChild(btn('<b>Trade</b><small>' + S.TRADE.give + ' for ' + S.TRADE.get + '</small>', 'go', () => openDeal(g.res.indexOf(Math.min(...g.res)))));
     if (d.train) {
       const uk = d.train, c = scale(UT[uk].cost, S.GSIZE);
       if (!b.done) {}          // nothing to recruit yet, but the rally point can be set while it is being built
@@ -956,7 +956,7 @@ t.textContent = ids.length ? (one ? 'Tap the map to send it, a number to put it 
     cont: () => { if (!(g && !rep && !g.over && g.tick > 0)) { const sv = readSave(); if (sv) restore(sv); } },
     play: () => start(),
     renderBoard: (el, id) => renderBoard(id, el),
-    loadReplay: code => { const dr = S.decodeReplayWhy(code); return dr.rp ? { label: dr.rp.name + ', ' + dr.rp.difficulty + ', ' + dr.rp.size + ', ' + fmt(dr.rp.end / S.TPS) } : (/CS7\./.test(code) && S.CODE !== 'CS7' ? { err: dr.err, href: 'v7/index.html', hrefText: 'Open the previous version (rules 7) to watch it' } : { err: dr.err, href: dr.href, hrefText: dr.hrefText }); },
+    loadReplay: code => { const dr = S.decodeReplayWhy(code); return dr.rp ? { label: dr.rp.name + ', rules ' + (dr.rp.rules || 8) + ', ' + dr.rp.difficulty + ', ' + dr.rp.size + ', ' + fmt(dr.rp.end / S.TPS) } : (/CS7\./.test(code) && S.CODE !== 'CS7' ? { err: dr.err, href: 'v7/index.html', hrefText: 'Open the previous version (rules 7) to watch it' } : { err: dr.err, href: dr.href, hrefText: dr.hrefText }); },
     watchReplay: code => startReplay(code),
     deviceInfo: dbgText,
     onOpen: () => setPause('menu', true), onClose: () => { setPause('menu', false); drawMute(); }
