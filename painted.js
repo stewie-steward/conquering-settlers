@@ -34,7 +34,7 @@
       grade: [[0, 'rgba(90,150,255,.14)'], [.5, 'rgba(40,20,90,.08)'], [1, 'rgba(120,20,90,.18)']], vignette: 'rgba(2,4,16,.58)',
       wide: { tc: 3.65, tower: 1.6, timber: 2.25, miner: 2.1, hunter: 2.25, forester: 2.2, store: 2.15, barracks: 3.4, archery: 3.4, armory: 3.05 },
       steel: [['rgba(47,208,224,.7)', '#e6fdff', true], ['rgba(255,42,74,.7)', '#ffd9de', true]], forge: '#3ae8ff', smoke: ['armory'], glow: ['#5ff3ff', '#ff3a5a'],
-      shot: 'bolt', team: ['#5ff3ff', '#ff2a4a'], halo: .42, puff: [['#bffaff', '#5ff3ff', '#ffffff'], ['#ff4a6a', '#c0102a', '#20060c']], birds: false, drones: true,
+      shot: 'bolt', team: ['#5ff3ff', '#ff2a4a'], halo: .42, rim: '#ff7f90', puff: [['#bffaff', '#5ff3ff', '#ffffff'], ['#ff4a6a', '#c0102a', '#20060c']], birds: false, drones: true,
       drift: { n: 14, c: ['#ffb8d8', '#ff9ccc', '#f7d6ff'] }, motes: { n: 34, c: ['#5ff3ff', '#a8fbff', '#7cffd4'] }
     })
   };
@@ -298,16 +298,18 @@
     list.sort((a, b) => a.y - b.y);
     const now = performance.now() / 1000;
     // whatever stands in front of a person turns see-through, so nobody gets lost behind a tree or a roof
-    const cells = new Set(); for (const u of us) cells.add(Math.round(u.x * 2) + ':' + Math.round(u.y * 2));
-    const hides = (x0, x1, y0, y1) => { if (cells.size) for (let a = Math.ceil(x0 * 2); a <= x1 * 2; a++) for (let b = Math.ceil(y0 * 2); b <= y1 * 2; b++) if (cells.has(a + ':' + b)) return true; return false; };
+    const cells = new Set(), foes = new Set(); for (const u of us) { const k = Math.round(u.x * 2) + ':' + Math.round(u.y * 2); cells.add(k); if (u.o === 1 && !S.UT[u.k].civ) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) foes.add((Math.round(u.x * 2) + a) + ':' + (Math.round(u.y * 2) + b)); }
+    const huts = bs.map(b => [b.x + .15, b.x + b.w - .15, topOf(b) + .3, b.y + b.h]);       // a tree in front of a building turns see-through too
+    const hides = (x0, x1, y0, y1, set) => { if (set.size) for (let a = Math.ceil(x0 * 2); a <= x1 * 2; a++) for (let b = Math.ceil(y0 * 2); b <= y1 * 2; b++) if (set.has(a + ':' + b)) return true; return false; };
+    const covers = q => { const x0 = q.x - q.w * .3, x1 = q.x + q.w * .3, y0 = q.y - q.h * .8; for (const h of huts) if (q.y > h[3] - .05 && y0 < h[3] - .35 && x1 > h[0] && x0 < h[1]) return true; return false; };
     for (const it of list) {
-      if (it.b) { const b = it.b; if (hides(b.x - .1, b.x + b.w + .1, topOf(b) + .4, b.y)) { ctx.globalAlpha = .55; drawBuilding(b, false); ctx.globalAlpha = 1; } else drawBuilding(b, false); }
+      if (it.b) { const b = it.b; if (hides(b.x - .1, b.x + b.w + .1, topOf(b) + .4, b.y, cells)) { ctx.globalAlpha = .55; drawBuilding(b, false); ctx.globalAlpha = 1; } else drawBuilding(b, false); }
       else if (it.u) drawUnit(it.u);
       else if (it.q0) drop(ctx, it.q0, v);
       else {
         const q = it.q, px = sx(q.x), py = sy(q.y);
-        const thin = q.h > 1 && hides(q.x - q.w * .42, q.x + q.w * .42, q.y - q.h * .85, q.y - .45);
-        if (thin) ctx.globalAlpha = .42;
+        const box = [q.x - q.w * .42, q.x + q.w * .42, q.y - q.h * .85, q.y - .45], thin = q.h > 1 && (hides(...box, foes) ? .26 : hides(...box, cells) || covers(q) ? .42 : 0);
+        if (thin) ctx.globalAlpha = thin;
         put(ctx, q.n, px, py, q.w * T, q.h * T, dpr, q.f);
         if (thin) ctx.globalAlpha = 1;
         if (q.ore) { const k = Math.sin(now * 2.2 + q.x * 7 + q.y * 13); if (k > .9) P.light(ctx, TH.glint, px + (rnd(q.x * 9, q.y * 9, 3) - .5) * T * .8, py - T * (.35 + rnd(q.x * 9, q.y * 9, 4) * .6), T * .3, T * .3, (k - .9) * 9); }
@@ -369,7 +371,7 @@ const x = sx(b.x) + b.w * T / 2, D = dims(b), y = sy(b.y) + (b.h - D.foot) * T, 
     P.shadow(ctx, x + h * .12 + push * .6, y - h * .05, h * .24, h * .09, .75);
     if (TH.halo) P.light(ctx, TH.team[u.o === 0 ? 0 : 1], x, y - h * .42, h * .34, h * .5, TH.halo);      // a rim of team light, so dark armour reads on dark ground
     const bob = pose === 'walk2' ? v.T * .02 : 0;
-    if (anim) F.draw(ctx, lk, key, pose, x + push, y - bob + h * .04, H, v.dpr, { flip: m.flip });
+    if (anim) F.draw(ctx, lk, key, pose, x + push, y - bob + h * .04, H, v.dpr, { flip: m.flip, rim: u.o === 1 && !SIM.UT[u.k].civ ? TH.rim : null });
     else put(ctx, name, x + push, y + h * .04 - (m.moving ? Math.abs(Math.sin(m.way * 9 + (i || 0))) * v.T * .07 : 0), h * 1.5, H, v.dpr, m.flip);
     if (!archer && !SIM.UT[u.k].civ) F.trail(ctx, x + push, y + h * .04, H, m.flip, since, TH.steel[u.o === 0 ? 0 : 1], u.k === 'k');
     return true;
