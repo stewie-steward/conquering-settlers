@@ -133,7 +133,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   ok(g.sap.length > 0 || g.ter.some((v, i) => v === S.TREE && false), 'forester plants saplings (' + g.sap.length + ')');
   const planted = g.sap.length; run(g, 60);
   let grown = 0; for (let i = 0; i < g.N * g.N; i++) { /* count trees near forester */ const dx = (i % g.N) - f.cx, dy = ((i / g.N) | 0) - f.cy; if (dx * dx + dy * dy < 49 && g.ter[i] === S.TREE) grown++; }
-  ok(grown > 0, 'saplings grow into trees after 50 s (' + grown + ' trees near the forester)');
+  ok(grown > 0, 'saplings grow into trees after 35 s (' + grown + ' trees near the forester)');
   ok(f.sp <= 12, 'at most 12 saplings at once per forester');
   // no sapling next to a building
   let near = false; for (const s of g.sap) { const x = s.i % g.N, y = (s.i / g.N) | 0; for (let yy = y - 1; yy <= y + 1; yy++) for (let xx = x - 1; xx <= x + 1; xx++) if (g.occ[yy * g.N + xx]) near = true; }
@@ -354,7 +354,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   const run2 = lvl => { const gd = S.newGame({ seed: 3 }); gd.ai.nextWave = 1e9; gd.rl[0][0] = lvl; const a = S.addUnit(gd, 0, 's', 20.5, 20.5), e = S.addUnit(gd, 1, 's', 21.5, 20.5); e.dx = -1; a.dx = -1; a.cd = 1e6; let t = 0; while (a.hp === a.mhp && t++ < 100) S.tick(gd); return a.mhp - a.hp; };
   const a0 = run2(0), a9 = run2(9); ok(Math.abs(a0 / a9 - 1.54) < 0.01, 'level 9 swordsmen take 35% less damage (' + a0 + ' -> ' + a9 + ')');
   // replay code of research
-  ok(S.encodeReplay(g, 'T').split('.')[0] === 'CS10', 'replay codes start with CS10');
+  ok(S.encodeReplay(g, 'T').split('.')[0] === 'CS11', 'replay codes start with CS11');
   // the AI builds an armory and researches over a long game
   const ga = S.newGame({ seed: 9 }); ga.tcs[0].hp = ga.tcs[0].mhp = 1e9; ga.ai.nextWave = 1e9; run(ga, 1100);
   const aa = ga.bl.find(b => !b.dead && b.o === 1 && b.k === 'armory'); ok(!!aa, 'the enemy builds an armory'); ok(ga.rl[1][0] + ga.rl[1][1] >= 2, 'and researches (levels ' + ga.rl[1].join('/') + ')'); ok(ga.rl[0][0] === 0, 'your levels are yours alone');
@@ -563,7 +563,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
 
 // round 7: tall towers, a wide ring of guard towers, carriers measured on foot, squads that do not jam, rally point during construction
 {
-  ok(S.VERSION === 'rules 10', 'version is rules 10');
+  ok(S.VERSION === 'rules 11', 'version is rules 11');
   const T = S.BT.tower;
   ok(T.w === 1 && T.h === 2, 'a tower is one tile wide and two tall');
   ok(T.hp === 450 && T.shoot.join() === '7.5,24,36' && T.cost.join() === '20,0,40,0' && T.ct === 360, 'tower hit points, range, damage, cost and build time are unchanged');

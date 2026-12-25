@@ -968,7 +968,7 @@
   }
   function dryUi() {
     const n = rep || !g || g.over ? 0 : dryList().length; if (n === dryN) return; dryN = n;
-    dryEl.style.display = n ? 'flex' : 'none'; dryEl.textContent = n + ' empty'; dryEl.setAttribute('aria-label', n + ' buildings with nothing left to do: show the next one');
+    dryEl.style.display = n ? 'flex' : 'none'; dryEl.textContent = n ? n + ' empty' : ''; dryEl.setAttribute('aria-label', n + ' buildings with nothing left to do: show the next one');
   }
   dryEl.onclick = () => { const l = dryList(); if (!l.length) return; const b = l[dryI++ % l.length]; mode = null; deal = null; rallyFor = null; sel = { t: 'b', id: b.id }; centerOn(b.cx, b.cy); renderPanel(true); };
   // a sign under a building, over the trees: FULL, EMPTY or REGROWS; from far away only a "!"
