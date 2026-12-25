@@ -15,8 +15,8 @@
   const GUARD_R = 14, GUARD_SEE = 10;      // squads that stand still within GUARD_R tiles of an attacked building walk to the attackers within GUARD_SEE tiles of it
   // trip: timber per trip of a woodcutter (3 before), chop: ticks of felling (90 before), sap: ticks until a sapling is a tree (1500 = 50 s before), archer: price of one archer (8 timber and 8 food before), gap: tiles a forester keeps free around buildings when there is no other ground (2 before, so a forester between houses planted nothing), hold: tiles a squad that holds may step away from its place,
   // odds: standing squads stay where they are when the attackers of a building are more than this many times as strong as the helpers and the towers there,
-  // halls: on Hard the enemy adds barracks and archeries up to this many of each, from this second on ([5, 400] before; its woods grow better now, so it needs fewer)
-  const R11 = { trip: 4, chop: 105, sap: 1050, archer: [6, 10, 0, 0], gap: 1, hold: 1.5, odds: 1.3, halls: [4, 400] };
+  // wood, hunt: timber camps and hunters of the enemy on Hard: this many at first, one more every so many seconds, at most ([3, 120, 8] and [2, 90, 9] before; its woods come back now, so it needs fewer)
+  const R11 = { trip: 4, chop: 105, sap: 1050, archer: [6, 10, 0, 0], gap: 1, hold: 1.5, odds: 1.3, wood: [2, 120, 5], hunt: [2, 180, 5] };
   const SIZES = { small: 72, normal: 96, large: 128 };
   const DIFFICULTY = { easy: 0.75, normal: 1, hard: 1.3 };
   const TM = 0, FD = 1, ST = 2, OR = 3;                 // resource indices: timber, food, stone, ore
@@ -1083,16 +1083,15 @@
     if (more && cnt('forester') * 3 < cnt('timber') && cnt('forester') < 4 && build('forester', 0)) return;          // woods for its camps
     const order = [0, 1, 2, 3].filter(i => rs[i] < GROW_TARGET[i]).sort((x, y) => rs[x] / GROW_TARGET[x] - rs[y] / GROW_TARGET[y] || x - y);
     for (const w of order) {
-      if (w === TM) { if (cnt('timber') < (more ? lim(3, 120, 8) : lim(3, 80, 12)) && build('timber', 0)) return; }
-      else if (w === FD) { if (cnt('hunter') < (more ? lim(2, 90, 9) : lim(2, 180, 5)) && build('hunter', 0)) return; }
+      if (w === TM) { if (cnt('timber') < (more ? lim(...(g.rules >= 11 ? R11.wood : [3, 120, 8])) : lim(3, 80, 12)) && build('timber', 0)) return; }
+      else if (w === FD) { if (cnt('hunter') < (more ? lim(...(g.rules >= 11 ? R11.hunt : [2, 90, 9])) : lim(2, 180, 5)) && build('hunter', 0)) return; }
       else {
         const want = w === OR ? 1 : 0, from = want ? stoneM : oreM;
         if (rs[want ? ST : OR] > 100 && from.length >= 2) { const m = from.find(b => b.done && b.out === 0 && countNear(g, b.cx, b.cy, BT.miner.rad, (gg, i) => gg.ter[i] === (want ? ORE : ROCK)) >= 2); if (m) { m.mode = want; m.ot = want ? OR : ST; return; } }
         if (miners.length < lim(3, 90, 12) && build('miner', want)) return;
       }
     }
-    const [halls, from] = g.rules >= 11 ? R11.halls : [5, 400];
-    if (more && secs > from && rs[0] > 100 && rs[1] > 100 && rs[2] > 80) { const k = cnt('barracks') <= cnt('archery') ? 'barracks' : 'archery'; if (cnt(k) < halls && build(k, 0)) return; }
+    if (more && secs > 400 && rs[0] > 100 && rs[1] > 100 && rs[2] > 80) { const k = cnt('barracks') <= cnt('archery') ? 'barracks' : 'archery'; if (cnt(k) < 5 && build(k, 0)) return; }
     if (rs[0] + rs[1] + rs[2] + rs[3] > 350) {
       if (cnt('archery') < 4 && secs > 400) { if (build('archery', 0)) return; }
       if (cnt('barracks') < 3 && secs > 600 && rs[3] > 60) { if (build('barracks', 0)) return; }
@@ -1483,7 +1482,7 @@
   const unitsOf = (g, o) => g.un.filter(u => u.o === o && !UT[u.k].civ);
 
   const api = { RULES, KNOWN, knows, R11, TRADE, GUARD_R, GUARD_SEE, VERSION, TPS, DT, SIZES, DIFFICULTY, RNAME, GSIZE, figs, GRASS, WATER, ROCK, ORE, TREE, SAP, TREE_WOOD, SCORE, BT, BORDER, UT, START_RES,
-    newGame, tick, act, apply, placeError, blockedBy, resNear, workState, strengthAt, waveState, canAfford, moveGroup, scoreParts, score, secs, waveReady, armyPower, defencePower, encodeReplay, decodeReplay, decodeReplayWhy, CODE, newReplay, replayTick, hash, rankOf, RANKS,
+    newGame, tick, act, apply, placeError, blockedBy, resNear, workState, strengthAt, squadPower, waveState, canAfford, moveGroup, scoreParts, score, secs, waveReady, armyPower, defencePower, encodeReplay, decodeReplay, decodeReplayWhy, CODE, newReplay, replayTick, hash, rankOf, RANKS,
     mulberry32, rectDist, unitsOf, rallyOf, astar, nearestFree, addBuilding, addUnit, connected, nearestEnemyBuilding, setBlk,
     MAXLV, WOOD_MIN, RESEARCH, rsCost, RS_DMG, RS_ARM, track, woodMap, isWood, upCost, repairCost, unitTicks, squadTicks, squadCost, slotIds, squadIds, bmult, lvMul, setSlot, reachOf, walkReach, walkMap, carryCap };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Sim = api;

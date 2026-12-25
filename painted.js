@@ -22,7 +22,7 @@
   const THEMES = {
     painted: Object.assign({}, BASE, { dir: 'painted/' }),
     samurai: Object.assign({}, BASE, {
-      dir: 'samurai/', ground: '#5f8a3a', sun: [255, 226, 150, .12], shade: [10, 34, 16, .18], shallow: [120, 214, 184, .38], deep: [4, 34, 40, .45], glint: '#ffd76a',
+      dir: 'samurai/', rim: ['#eaf4ff', '#ffb9a0'], ground: '#5f8a3a', sun: [255, 226, 150, .12], shade: [10, 34, 16, .18], shallow: [120, 214, 184, .38], deep: [4, 34, 40, .45], glint: '#ffd76a',
       grade: [[0, 'rgba(255,190,110,.24)'], [.5, 'rgba(255,170,90,.05)'], [1, 'rgba(70,30,90,.18)']], vignette: 'rgba(18,8,12,.5)',
       wide: { tc: 3.75, tower: 1.6, timber: 2.3, miner: 2.15, hunter: 2.2, forester: 2.2, store: 2.3, barracks: 3.5, archery: 3.25, armory: 2.85 }, smoke: ['tc', 'hunter', 'timber', 'armory'],
       drift: { n: 26, c: ['#ffd1dc', '#ffc0cf', '#fbe3e8', '#ff9fb6'], leaf: ['#e0582a', '#c93a1e', '#f0a03a'] }
@@ -34,7 +34,7 @@
       grade: [[0, 'rgba(90,150,255,.14)'], [.5, 'rgba(40,20,90,.08)'], [1, 'rgba(120,20,90,.18)']], vignette: 'rgba(2,4,16,.58)',
       wide: { tc: 3.65, tower: 1.6, timber: 2.25, miner: 2.1, hunter: 2.25, forester: 2.2, store: 2.15, barracks: 3.4, archery: 3.4, armory: 3.05 },
       steel: [['rgba(47,208,224,.7)', '#e6fdff', true], ['rgba(255,42,74,.7)', '#ffd9de', true]], forge: '#3ae8ff', smoke: ['armory'], glow: ['#5ff3ff', '#ff3a5a'],
-      shot: 'bolt', team: ['#5ff3ff', '#ff2a4a'], halo: .42, rim: '#ff7f90', puff: [['#bffaff', '#5ff3ff', '#ffffff'], ['#ff4a6a', '#c0102a', '#20060c']], birds: false, drones: true,
+      shot: 'bolt', team: ['#5ff3ff', '#ff2a4a'], halo: .42, rim: [null, '#ff7f90'], puff: [['#bffaff', '#5ff3ff', '#ffffff'], ['#ff4a6a', '#c0102a', '#20060c']], birds: false, drones: true,
       drift: { n: 14, c: ['#ffb8d8', '#ff9ccc', '#f7d6ff'] }, motes: { n: 34, c: ['#5ff3ff', '#a8fbff', '#7cffd4'] }
     })
   };
@@ -298,7 +298,7 @@
     list.sort((a, b) => a.y - b.y);
     const now = performance.now() / 1000;
     // whatever stands in front of a person turns see-through, so nobody gets lost behind a tree or a roof
-    const cells = new Set(), foes = new Set(); for (const u of us) { const k = Math.round(u.x * 2) + ':' + Math.round(u.y * 2); cells.add(k); if (u.o === 1 && !S.UT[u.k].civ) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) foes.add((Math.round(u.x * 2) + a) + ':' + (Math.round(u.y * 2) + b)); }
+    const cells = new Set(), fighters = new Set(); for (const u of us) { const k = Math.round(u.x * 2) + ':' + Math.round(u.y * 2); cells.add(k); if (!S.UT[u.k].civ) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) fighters.add((Math.round(u.x * 2) + a) + ':' + (Math.round(u.y * 2) + b)); }
     const huts = bs.map(b => [b.x + .15, b.x + b.w - .15, topOf(b) + .3, b.y + b.h]);       // a tree in front of a building turns see-through too
     const hides = (x0, x1, y0, y1, set) => { if (set.size) for (let a = Math.ceil(x0 * 2); a <= x1 * 2; a++) for (let b = Math.ceil(y0 * 2); b <= y1 * 2; b++) if (set.has(a + ':' + b)) return true; return false; };
     const covers = q => { const x0 = q.x - q.w * .3, x1 = q.x + q.w * .3, y0 = q.y - q.h * .8; for (const h of huts) if (q.y > h[3] - .05 && y0 < h[3] - .35 && x1 > h[0] && x0 < h[1]) return true; return false; };
@@ -308,7 +308,7 @@
       else if (it.q0) drop(ctx, it.q0, v);
       else {
         const q = it.q, px = sx(q.x), py = sy(q.y);
-        const box = [q.x - q.w * .42, q.x + q.w * .42, q.y - q.h * .85, q.y - .45], thin = q.h > 1 && (hides(...box, foes) ? .26 : hides(...box, cells) || covers(q) ? .42 : 0);
+        const box = [q.x - q.w * .42, q.x + q.w * .42, q.y - q.h * .85, q.y - .45], thin = q.h > 1 && (hides(...box, fighters) ? .26 : hides(...box, cells) || covers(q) ? .42 : 0);
         if (thin) ctx.globalAlpha = thin;
         put(ctx, q.n, px, py, q.w * T, q.h * T, dpr, q.f);
         if (thin) ctx.globalAlpha = 1;
@@ -371,7 +371,7 @@ const x = sx(b.x) + b.w * T / 2, D = dims(b), y = sy(b.y) + (b.h - D.foot) * T, 
     P.shadow(ctx, x + h * .12 + push * .6, y - h * .05, h * .24, h * .09, .75);
     if (TH.halo) P.light(ctx, TH.team[u.o === 0 ? 0 : 1], x, y - h * .42, h * .34, h * .5, TH.halo);      // a rim of team light, so dark armour reads on dark ground
     const bob = pose === 'walk2' ? v.T * .02 : 0;
-    if (anim) F.draw(ctx, lk, key, pose, x + push, y - bob + h * .04, H, v.dpr, { flip: m.flip, rim: u.o === 1 && !SIM.UT[u.k].civ ? TH.rim : null });
+    if (anim) F.draw(ctx, lk, key, pose, x + push, y - bob + h * .04, H, v.dpr, { flip: m.flip, rim: !SIM.UT[u.k].civ && TH.rim ? TH.rim[u.o === 0 ? 0 : 1] : null });
     else put(ctx, name, x + push, y + h * .04 - (m.moving ? Math.abs(Math.sin(m.way * 9 + (i || 0))) * v.T * .07 : 0), h * 1.5, H, v.dpr, m.flip);
     if (!archer && !SIM.UT[u.k].civ) F.trail(ctx, x + push, y + h * .04, H, m.flip, since, TH.steel[u.o === 0 ? 0 : 1], u.k === 'k');
     return true;
@@ -386,6 +386,20 @@ const x = sx(b.x) + b.w * T / 2, D = dims(b), y = sy(b.y) + (b.h - D.foot) * T, 
     const a = (clockWas - q.t) / .8; if (a >= 1) return;
     const tip = Math.min(1, a * 2.6), x = v.sx(q.x), y = v.sy(q.y);
     F.draw(ctx, TH.dir.slice(0, -1), q.k + look(q.o), 'idle', x, y, q.h * v.T, v.dpr, { flip: q.flip, angle: (q.flip ? 1 : -1) * tip * tip * 1.45, alpha: Math.min(1, (1 - a) * 1.8) });
+  }
+  // a banner over every squad that stands in a wood, on top of the trees. It reads without colour: yours is light and square, the enemy's dark and pointed
+  function banners(ctx, g, S, v, us) {
+    const { T, sx, sy } = v, N = g.N; if (T < 12) return;
+    for (const u of us) {
+      if (S.UT[u.k].civ) continue; const x0 = Math.floor(u.x), y0 = Math.floor(u.y); let n = 0;
+      for (let y = Math.max(0, y0 - 1); y <= Math.min(N - 1, y0 + 2); y++) for (let x = Math.max(0, x0 - 1); x <= Math.min(N - 1, x0 + 1); x++) if (g.ter[y * N + x] === S.TREE) n++;
+      if (n < 2) continue;
+      const own = u.o === 0, k = Math.max(20, T * .85), x = sx(u.x), y = sy(u.y) - T * .55, top = y - k * 1.5, w = k * (own ? .8 : .95), h = k * .72;
+      ctx.lineCap = 'round'; ctx.strokeStyle = own ? '#0c1520' : '#fff1e6'; ctx.lineWidth = 4.5; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, top); ctx.stroke(); ctx.strokeStyle = own ? '#f4f8ff' : '#1c0808'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, top); if (own) { ctx.lineTo(x + w, top); ctx.lineTo(x + w, top + h); ctx.lineTo(x, top + h); } else { ctx.lineTo(x + w, top + h / 2); ctx.lineTo(x, top + h); } ctx.closePath();
+      ctx.lineJoin = 'round'; ctx.strokeStyle = own ? '#0c1520' : '#fff1e6'; ctx.lineWidth = 3.5; ctx.stroke(); ctx.fillStyle = own ? '#eef5ff' : '#3a0508'; ctx.fill();
+      if (own) { ctx.fillStyle = '#2f7df0'; ctx.fillRect(x + w * .62, top + 1, w * .38 - 1, h - 2); }
+    }
   }
   // ground mark of a squad or a worker: team colour, so friend and foe read at a glance
   function mark(ctx, x, y, rx, o, a) {
@@ -537,5 +551,5 @@ const x = sx(b.x) + b.w * T / 2, D = dims(b), y = sy(b.y) + (b.h - D.foot) * T, 
       }
     } else drones.length = 0;
   }
-  root.Painted = { has, load, ready, topOf, terrain, scene, building, figure, mark, shots, effects, weather };
+  root.Painted = { has, load, ready, topOf, terrain, scene, building, figure, mark, banners, shots, effects, weather };
 })(window);
