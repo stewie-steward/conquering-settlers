@@ -4,13 +4,19 @@
 (function (root) {
   'use strict';
   const TPS = 30, DT = 1 / TPS;
-  const RULES = 10, VERSION = 'rules ' + RULES, CODE = 'CS' + RULES;     // new games use RULES; replay codes start with CODE
+  const RULES = 11, VERSION = 'rules ' + RULES, CODE = 'CS' + RULES;     // new games use RULES; replay codes start with CODE
   // A game keeps the rules it was started with (g.rules): games and replay codes of rules 8 go on exactly as before. Everything rules 9 added asks g.rules >= 9:
   // trading at the town center (both sides), squads that stand still help an attacked building (both sides), and the size of a wave is known 90 s ahead.
   // Rules 10 changed only how the enemy plays (AI10): it trades steadily for what it is short of, keeps more squads at home and sends no wave while your army stands at its village. On Hard it also builds more.
-  const KNOWN = [8, 9, 10], knows = r => KNOWN.includes(r);
+  // Rules 11: a woodcutter brings more timber per trip, saplings grow faster, archers cost less timber and more food, squads can be told to hold their place, standing squads do not run into clearly stronger attackers,
+  // and automatic recruiting leaves the goods for the building you have chosen. Its numbers are all in R11.
+  const KNOWN = [8, 9, 10, 11], knows = r => KNOWN.includes(r);
   const TRADE = { give: 20, get: 10 };    // one lot: 20 of one good for 10 of another, the same for both sides
   const GUARD_R = 14, GUARD_SEE = 10;      // squads that stand still within GUARD_R tiles of an attacked building walk to the attackers within GUARD_SEE tiles of it
+  // trip: timber per trip of a woodcutter (3 before), chop: ticks of felling (90 before), sap: ticks until a sapling is a tree (1500 = 50 s before), archer: price of one archer (8 timber and 8 food before), gap: tiles a forester keeps free around buildings when there is no other ground (2 before, so a forester between houses planted nothing), hold: tiles a squad that holds may step away from its place,
+  // odds: standing squads stay where they are when the attackers of a building are more than this many times as strong as the helpers and the towers there,
+  // halls: on Hard the enemy adds barracks and archeries up to this many of each, from this second on ([5, 400] before; its woods grow better now, so it needs fewer)
+  const R11 = { trip: 4, chop: 105, sap: 1050, archer: [6, 10, 0, 0], gap: 1, hold: 1.5, odds: 1.3, halls: [4, 400] };
   const SIZES = { small: 72, normal: 96, large: 128 };
   const DIFFICULTY = { easy: 0.75, normal: 1, hard: 1.3 };
   const TM = 0, FD = 1, ST = 2, OR = 3;                 // resource indices: timber, food, stone, ore
@@ -28,9 +34,9 @@
     tc:       { name: 'Town center', code: 'TC', w: 3, h: 3, hp: TC_HP, cost: [0, 0, 0, 0], rp: [200, 0, 150, 0], up: [20, 0, 20, 0], ct: 0, store: 1, R: 12, crew: 2, shoot: [8, 19, 36],     // range 8 (it was 6.5): archers (range 5.5) must not be able to stand outside it; 19 damage: alone it beats two swordsman squads and keeps about 10% of its HP
                 info: 'All goods are kept here. Two carriers collect from producers within 12 tiles. Shoots enemies within 8 tiles (19 damage). Each upgrade: more damage and faster carriers, and an extra carrier every 2 levels. Lose it and the game is lost.' },
     timber:   { name: 'Timber camp', code: 'T', w: 2, h: 2, hp: 300, cost: [25, 0, 0, 0], up: [10, 0, 5, 0], ct: 240, job: 'wood', prod: TM, rad: 9, cap: 8, crew: 1,
-                info: 'A woodcutter fells trees within 9 tiles (3 timber per trip). Needs trees nearby.' },
+                info: 'A woodcutter fells trees within 9 tiles (4 timber per trip). Needs trees nearby.' },
     forester: { name: 'Forester', code: 'Fo', w: 2, h: 2, hp: 250, cost: [30, 0, 0, 0], up: [10, 0, 5, 0], ct: 270, job: 'plant', rad: 6, crew: 1,
-                info: 'Plants saplings within 6 tiles. A tree is grown after 50 s, so woods keep coming back.' },
+                info: 'Plants saplings within 6 tiles. A tree is grown after 35 s, so woods keep coming back.' },
     hunter:   { name: 'Hunter', code: 'H', w: 2, h: 2, hp: 250, cost: [25, 0, 0, 0], up: [10, 0, 5, 0], ct: 240, job: 'hunt', prod: FD, rad: 9, cap: 8, crew: 1,
                 info: 'Hunts in a wood (6 or more trees close together) within 9 tiles: 4 food per trip. The wood is not used up, but fell it below 6 trees and the hunting stops.' },
     miner:    { name: 'Miner', code: 'M', w: 2, h: 2, hp: 300, cost: [30, 0, 10, 0], up: [10, 0, 8, 0], ct: 300, job: 'mine', prod: ST, rad: 7, cap: 8, crew: 1,
@@ -40,7 +46,7 @@
     barracks: { name: 'Barracks', code: 'B', w: 3, h: 3, hp: 600, cost: [50, 0, 30, 0], up: [30, 0, 20, 0], ct: 450, train: 's',
                 info: 'Recruits one squad of 5 swordsmen at a time (10 food and 6 ore per swordsman, 37 s for the squad).' },
     archery:  { name: 'Archery', code: 'A', w: 3, h: 3, hp: 500, cost: [50, 0, 20, 0], up: [30, 0, 15, 0], ct: 450, train: 'a',
-                info: 'Recruits one squad of 5 archers at a time (8 timber and 8 food per archer, 42 s for the squad).' },
+                info: 'Recruits one squad of 5 archers at a time (6 timber and 10 food per archer, 42 s for the squad).' },
     armory:   { name: 'Armory', code: 'Ar', w: 3, h: 3, hp: 500, cost: [50, 0, 30, 15], ct: 450, research: 1,
                 info: 'Research for your swordsmen and archers, up to level 9 each: +10% damage and 6% less damage taken per level. Stays with you once researched.' },
     tower:    { name: 'Tower', code: 'Tw', w: TOWER_W, h: TOWER_H, hp: 450, cost: [20, 0, 40, 0], up: [15, 0, 25, 0], ct: 360, shoot: [7.5, 24, 36],     // 24 damage: alone it beats one swordsman squad and keeps about 10% of its HP (knight squads, which only come in strong waves, still win)
@@ -121,6 +127,7 @@
     for (let yy = Math.max(0, y - r); yy <= Math.min(N - 1, y + r); yy++) for (let xx = Math.max(0, x - r); xx <= Math.min(N - 1, x + r); xx++) if (g.ter[yy * N + xx] === WATER) return true;
     return false;
   }
+  const sapTicks = g => g.rules >= 11 ? R11.sap : SAP_TICKS;
   function genTerrain(g, P, E) {
     const N = g.N, rng = g.rng, ter = g.ter, amt = g.amt;
     ter.fill(0); amt.fill(0);
@@ -261,6 +268,23 @@
     return null;
   }
 
+  // what is in the way on the plot of a building (nothing here changes the game): [{ x, y, why }], why = building, water, mountain, trees or saplings
+  function blockedBy(g, k, x, y) {
+    const d = BT[k], N = g.N, out = [];
+    for (let yy = y; yy < y + d.h; yy++) for (let xx = x; xx < x + d.w; xx++) {
+      if (xx < 0 || yy < 0 || xx >= N || yy >= N) continue; const i = yy * N + xx, t = g.ter[i];
+      const why = g.occ[i] ? 'building' : t === WATER ? 'water' : t === ROCK || t === ORE ? 'mountain' : k === 'tower' ? '' : t === TREE ? 'trees' : t === SAP ? 'saplings' : ''; if (why) out.push({ x: xx, y: yy, why });
+    }
+    return out;
+  }
+  // can a producer still work? 'ok', 'soon' (only saplings in reach) or 'empty' (for a forester: no free ground to plant on). Places its worker cannot walk to do not count
+  function workState(g, b) {
+    const d = BT[b.k]; if (d.job === 'plant' && g.rules >= 11) return b.sp > 0 || plantSpot(g, b) >= 0 ? 'ok' : 'empty'; if (d.prod == null) return 'ok'; const can = (gg, i) => gg.noreach[i] <= gg.tick;
+    if (d.job === 'mine') return countNear(g, b.cx, b.cy, d.rad, (gg, i) => gg.ter[i] === (b.mode ? ORE : ROCK) && can(gg, i)) ? 'ok' : 'empty';
+    if (countNear(g, b.cx, b.cy, d.rad, d.job === 'hunt' ? (gg, i) => isWood(gg, i) && can(gg, i) : (gg, i) => isTree(gg, i) && can(gg, i))) return 'ok';
+    return countNear(g, b.cx, b.cy, d.rad, (gg, i) => gg.ter[i] === SAP) ? 'soon' : 'empty';
+  }
+
   // ---- entities ----
   function addBuilding(g, o, k, x, y, done) {
     const d = BT[k], N = g.N;
@@ -285,7 +309,7 @@
   }
   function addUnit(g, o, k, x, y) {
     const d = UT[k];
-    const hp = d.hp * (d.fig || 1), u = { id: g.nid++, o, k, x, y, hp, mhp: hp, b: 0, st: 0, tm: 0, c: 0, ct: 0, path: null, pi: 0, pg: -1, tg: 0, dx: -1, dy: -1, cd: 0, grp: 0, raid: 0, df: 0, hx: -1, hy: -1, pw: 0, rp: 0, sl: 0, mi: 0, sm: 1, pc: 0, wp: null, wi: 0, to: 0, gd: 0, gh: 0 };
+    const hp = d.hp * (d.fig || 1), u = { id: g.nid++, o, k, x, y, hp, mhp: hp, b: 0, st: 0, tm: 0, c: 0, ct: 0, path: null, pi: 0, pg: -1, tg: 0, dx: -1, dy: -1, cd: 0, grp: 0, raid: 0, df: 0, hx: -1, hy: -1, pw: 0, rp: 0, sl: 0, mi: 0, sm: 1, pc: 0, wp: null, wi: 0, to: 0, gd: 0, gh: 0, ho: 0 };
     g.un.push(u); g.ent.set(u.id, u);
     return u;
   }
@@ -421,7 +445,7 @@
     const g = { rules: knows(o.rules) ? o.rules : RULES, seed, difficulty, size, N, dm: DIFFICULTY[difficulty], rng: mulberry32(seed), tick: 0, over: false, won: false,
       ter: new Uint8Array(n2), amt: new Int16Array(n2), occ: new Int32Array(n2), blk: new Uint8Array(n2), blkM: new Uint8Array(n2), noreach: new Int32Array(n2),
       bl: [], un: [], slots: [[], [], [], [], []], sdest: [null, null, null, null, null, null], rl: [[0, 0], [0, 0]], bv: 0, ent: new Map(), nid: 1, rs: [START_RES.slice(), START_RES.slice()], sap: [], ev: [], fx: [], moves: [], pbud: [0, 0], dirty: 1,
-      kills: 0, bkills: 0, lost: 0, built: 0, waveLog: [], milN: [0, 0], base: null, ai: null, trainingN: 0, wkey: -1 };
+      kills: 0, bkills: 0, lost: 0, built: 0, waveLog: [], milN: [0, 0], base: null, ai: null, trainingN: 0, wkey: -1, sv: '' };
     Object.defineProperty(g, 'res', { get() { return g.rs[0]; }, set(v) { for (let i = 0; i < 4; i++) g.rs[0][i] = v[i]; } });     // the player's stock
     genMap(g); pfInit(g);
     const P = g.base[0], E = g.base[1];
@@ -451,7 +475,7 @@
   }
   const unitTicks = (b, k) => Math.max(20, Math.round(UT[k].train / lvMul(b)));
   const squadTicks = (b, k) => unitTicks(b, k) * GSIZE;
-  const squadCost = k => { const c = UT[k].cost; return [c[0] * GSIZE, c[1] * GSIZE, c[2] * GSIZE, c[3] * GSIZE]; };
+  const squadCost = (k, g) => { const c = k === 'a' && !(g && g.rules < 11) ? R11.archer : UT[k].cost; return [c[0] * GSIZE, c[1] * GSIZE, c[2] * GSIZE, c[3] * GSIZE]; };
   function slotIds(g, s) {          // the squads of group s (0..4); s = 5 is every squad you have
     if (s === 5) { const out = []; for (const u of g.un) if (u.o === 0 && u.hp > 0 && !UT[u.k].civ) out.push(u.id); return out; }
     return g.slots[s].filter(id => { const u = g.ent.get(id); return u && u.hp > 0; });
@@ -487,7 +511,7 @@
         // half back for a finished building, everything back if construction has not finished (nothing gained either way); the cost of upgrades is lost
         const f = b.done ? 0.5 : 1;
         for (let i = 0; i < 4; i++) g.rs[0][i] += Math.floor(d.cost[i] * f);
-        if (b.todo > 0) { const c = UT[b.kq || d.train].cost; for (let i = 0; i < 4; i++) g.rs[0][i] += c[i] * GSIZE * b.todo; }          // a squad that was paid but not trained
+        if (b.todo > 0) { const c = squadCost(b.kq || d.train, g); for (let i = 0; i < 4; i++) g.rs[0][i] += c[i] * b.todo; }          // a squad that was paid but not trained
         removeBuilding(g, b, false); return null;
       }
       case 'm': {            // move group s (0..4), s = 5: every squad
@@ -519,12 +543,12 @@
       case 't': {            // recruit one squad (GSIZE soldiers, paid at once, trained as one; there is no limit on the army)
         const b = g.ent.get(a.id); if (!b || b.o !== 0 || b.dead || !b.done || !BT[b.k].train) return 'none';
         if (b.todo > 0) return 'busy';
-        const k = BT[b.k].train, tot = squadCost(k); if (!canAfford(g, tot)) return 'res';
+        const k = BT[b.k].train, tot = squadCost(k, g); if (!canAfford(g, tot)) return 'res';
         pay(g, tot, 1); b.todo = 1; b.kq = k; b.q = b.qt = squadTicks(b, k); return null;
       }
       case 'x': {            // stop recruiting: the squad that is not trained yet is paid back
         const b = g.ent.get(a.id); if (!b || b.o !== 0 || b.dead || b.todo <= 0) return 'none';
-        const c = squadCost(b.kq); for (let i = 0; i < 4; i++) g.rs[0][i] += c[i];
+        const c = squadCost(b.kq, g); for (let i = 0; i < 4; i++) g.rs[0][i] += c[i];
         b.todo = 0; b.q = 0; b.auto = 0; return null;          // cancelling also turns auto recruiting off
       }
       case 'z': {            // auto recruiting on / off (default off): the next squad starts as soon as the last one is out and it can be paid
@@ -551,10 +575,18 @@
         const good = v => v === 0 || v === 1 || v === 2 || v === 3; if (!good(a.f) || !good(a.t) || a.f === a.t || !num(a.n) || a.n < 1 || a.n > 99 || a.n !== Math.floor(a.n)) return 'none';
         return trade(g, 0, a.f, a.t, a.n) ? null : 'res';
       }
+      case 'h': {            // rules 11: squads hold their place (on = 1) or are free again; a new order to move ends it
+        if (g.rules < 11) return 'type'; if (!Array.isArray(a.ids)) return 'none'; const ids = squadIds(g, a.ids); if (!ids.length) return 'none';
+        for (const id of ids) hold(g, g.ent.get(id), a.on ? 1 : 0); return null;
+      }
+      case 'w': {            // rules 11: the building you have chosen and not built yet (k), or none: automatic recruiting keeps its goods free
+        if (g.rules < 11 || (a.k && !(KC[a.k]))) return 'type'; g.sv = a.k || ''; return null;
+      }
       case 'o': { const b = g.ent.get(a.id); if (!b || b.o !== 0 || b.k !== 'miner') return 'none'; b.mode = b.mode ? 0 : 1; if (b.out === 0) b.ot = b.mode ? OR : ST; return null; }
     }
     return 'type';
   }
+  function spare(g, c) { const r = g.rs[0], d = BT[g.sv].cost; for (let i = 0; i < 4; i++) if (r[i] - c[i] < d[i]) return false; return true; }          // can c be paid with the chosen building still in reach?
   function trade(g, o, f, t, n) { const r = g.rs[o]; if (r[f] < TRADE.give * n) return false; r[f] -= TRADE.give * n; r[t] += TRADE.get * n; return true; }
   // coordinates of a move / rally order are clamped to the map and made whole numbers before they are logged: a tap beside the map (zoomed out) used to log e.g. x = -3, which the replay code could not hold ("invalid code")
   // slot = player slot (SPEC S): single player has only slot 0
@@ -577,7 +609,7 @@
       for (let c = 0; c < row.length; c++) {
         const lat = (c - (row.length - 1) / 2) * 2, fw = ((rows - 1) / 2 - r) * 2, ox = Math.round(lx * lat + fx * fw), oy = Math.round(ly * lat + fy * fw);
         const f = nearestFree(g, x + ox, y + oy, 4, used) || nearestFree(g, x, y, 10, used) || nearestFree(g, x, y, 10); if (!f) continue;
-        used[f[1] * g.N + f[0]] = true; const u = row[c].u; u.dx = f[0] + 0.5; u.dy = f[1] + 0.5; u.path = null; u.tg = 0; u.raid = raid ? 1 : 0; u.pw = 0; u.hx = -1; u.wp = null; u.wi = 0; u.gd = 0;
+        used[f[1] * g.N + f[0]] = true; const u = row[c].u; u.dx = f[0] + 0.5; u.dy = f[1] + 0.5; u.path = null; u.tg = 0; u.raid = raid ? 1 : 0; u.pw = 0; u.hx = -1; u.wp = null; u.wi = 0; u.gd = 0; u.ho = 0;
       }
     }
   }
@@ -632,7 +664,31 @@
     u.cd = d.cd; damage(g, t, d.dmg * figs(u) * (1 + RS_DMG * g.rl[u.o][track(u.k)]), u.o);
     if (d.rng > 2 && g.fx.length < 80) g.fx.push({ x1: u.x, y1: u.y, x2: t.w ? Math.max(t.x, Math.min(u.x, t.x + t.w)) : t.x, y2: t.w ? Math.max(t.y, Math.min(u.y, t.y + t.h)) : t.y, t: 7, o: u.o });
   }
+  // ---- holding a place (rules 11) ----
+  function hold(g, u, on) {
+    if (!on) { if (u.ho) { u.ho = 0; u.hx = -1; u.gh = 0; } return; }
+    if (u.ho) return; u.ho = 1; u.gh = 0;
+    if (u.gd) { u.gd = 0; u.dx = u.hx; u.dy = u.hy; u.path = null; u.pw = 0; u.tg = 0; }          // it was away helping: back to its place
+    else if (u.dx < 0) { u.hx = u.x; u.hy = u.y; u.tg = 0; }                                      // it stands: here. A squad on its way holds where it arrives
+  }
+  // it fights what comes within its weapon range of its place, and never steps further than R11.hold tiles away from it
+  function holdTick(g, u) {
+    const d = UT[u.k], N = g.N, R = d.rng + R11.hold; if (u.hx < 0) { u.hx = u.x; u.hy = u.y; } if (u.cd > 0) u.cd--;
+    let t = u.tg ? g.ent.get(u.tg) : null; if (t && (t.hp <= 0 || t.dead || distTo(t, u.hx, u.hy) > R)) { t = null; u.tg = 0; }
+    if ((g.tick + u.id) % 8 === 0) {          // the nearest soldier, else a worker in range, else a building
+      let best = null, bs = 1e9;
+      for (const e of g.un) { if (e.o === u.o || e.hp <= 0) continue; const civ = UT[e.k].civ, dd = distTo(e, u.x, u.y); if (civ ? dd > d.rng : distTo(e, u.hx, u.hy) > R) continue; const s = dd + (civ ? 50 : 0); if (s < bs) { bs = s; best = e; } }
+      if (!best) for (const b of g.bl) { if (b.dead || b.o === u.o || rectDist(b, u.hx, u.hy) > R) continue; const s = rectDist(b, u.x, u.y); if (s < bs) { bs = s; best = b; } }
+      t = best; u.tg = t ? t.id : 0;
+    }
+    if (t && distTo(t, u.x, u.y) <= d.rng + 0.05) { if (u.cd === 0) strike(g, u, t); return; }
+    const gx = !t ? u.hx : t.w ? Math.max(t.x, Math.min(u.x, t.x + t.w)) : t.x, gy = !t ? u.hy : t.w ? Math.max(t.y, Math.min(u.y, t.y + t.h)) : t.y, dx = gx - u.x, dy = gy - u.y, l = Math.sqrt(dx * dx + dy * dy);
+    if (l < 0.3) return; const st = Math.min(l, d.sp * DT), nx = u.x + dx / l * st, ny = u.y + dy / l * st, ax = nx - u.hx, ay = ny - u.hy;
+    if ((t && ax * ax + ay * ay > R11.hold * R11.hold) || g.blk[Math.floor(ny) * N + Math.floor(nx)]) return;
+    u.x = nx; u.y = ny;
+  }
   function milTick(g, u) {
+    if (u.ho && u.dx < 0) return holdTick(g, u);
     const d = UT[u.k], N = g.N;
     if (u.cd > 0) u.cd--;
     let t = u.tg ? g.ent.get(u.tg) : null;
@@ -684,15 +740,25 @@
     for (const b of g.bl) {
       if (b.dead || g.tick - b.ht > 45) continue;
       let foe = null, fd = GUARD_SEE; for (const u of g.un) { if (u.o === b.o || u.hp <= 0 || UT[u.k].civ) continue; const d = rectDist(b, u.x, u.y); if (d < fd) { fd = d; foe = u; } }
-      if (!foe) continue;
+      if (!foe || (g.rules >= 11 && !worthHelping(g, b, foe))) continue;
       const used = {}, fx = Math.floor(foe.x), fy = Math.floor(foe.y);
       for (const u of g.un) {
-        if (u.o !== b.o || u.hp <= 0 || UT[u.k].civ || u.raid || u.tg || u.wp || (u.dx >= 0 && u.gd !== 2) || rectDist(b, u.x, u.y) > GUARD_R) continue;
+        if (u.o !== b.o || u.hp <= 0 || UT[u.k].civ || u.raid || u.ho || u.tg || u.wp || (u.dx >= 0 && u.gd !== 2) || rectDist(b, u.x, u.y) > GUARD_R) continue;
         const f = nearestFree(g, fx, fy, 4, used); if (!f) continue; used[f[1] * g.N + f[0]] = true;
         if (u.hx < 0) { u.hx = u.x; u.hy = u.y; u.gh = 1; } else if (!u.gd) u.gh = 0;
         u.gd = 1; u.dx = f[0] + 0.5; u.dy = f[1] + 0.5; u.path = null; u.pw = 0;
       }
     }
+  }
+  // rules 11: are the squads that may help, with the towers near the attackers, a match for them? Squads that hold or walk somewhere do not count
+  function worthHelping(g, b, foe) {
+    let foes = 0, own = 0;
+    for (const u of g.un) {
+      if (u.hp <= 0 || UT[u.k].civ) continue; const d = rectDist(b, u.x, u.y);
+      if (u.o !== b.o) { if (d < GUARD_SEE) foes += squadPower(g, u); } else if (d <= GUARD_R && !u.raid && !u.ho && (u.dx < 0 || u.gd)) own += squadPower(g, u);
+    }
+    for (const t of g.bl) if (!t.dead && t.o === b.o && t.done && BT[t.k].shoot && rectDist(t, foe.x, foe.y) <= BT[t.k].shoot[0]) own += towerPower(t);
+    return foes <= R11.odds * own;
   }
   function guardHome(g, u) {
     const dx = u.hx - u.x, dy = u.hy - u.y;
@@ -725,6 +791,23 @@
     }
     return best;
   }
+  const WOOD11 = { yield: R11.trip, ticks: R11.chop }, tripOf = (g, key) => key === 'wood' && g.rules >= 11 ? WOOD11 : GATHER[key];
+  // rules 11: where a forester plants next (-1: no free ground). It fills gaps and extends woods, keeps 2 tiles away from buildings where it can and R11.gap tiles where the village is too dense for that
+  function plantSpot(g, b) {
+    const N = g.N, r = BT[b.k].rad; let best = -1, bs = -1e9;
+    for (let y = Math.max(2, Math.floor(b.cy - r)); y <= Math.min(N - 3, Math.floor(b.cy + r)); y++) for (let x = Math.max(2, Math.floor(b.cx - r)); x <= Math.min(N - 3, Math.floor(b.cx + r)); x++) {
+      const i = y * N + x; if (g.ter[i] !== GRASS || g.blk[i] || g.noreach[i] > g.tick) continue;
+      const dx = x + 0.5 - b.cx, dy = y + 0.5 - b.cy, d2 = dx * dx + dy * dy; if (d2 > r * r) continue;
+      let n = 0, gap = 3;
+      for (let yy = y - 2; yy <= y + 2; yy++) for (let xx = x - 2; xx <= x + 2; xx++) {
+        const j = yy * N + xx, ax = xx < x ? x - xx : xx - x, ay = yy < y ? y - yy : yy - y, q = ax > ay ? ax : ay;
+        if (g.occ[j]) { if (q < gap) gap = q; } else if (q === 1 && (g.ter[j] === TREE || g.ter[j] === SAP)) n++;
+      }
+      if (gap <= R11.gap) continue;
+      const sc = (gap > 2 ? 2000 : 0) + n * 100 - d2 + hash2(x, y, g.seed) * 8; if (sc > bs) { bs = sc; best = i; }
+    }
+    return best;
+  }
   function goHome(g, u, b) { return pathToB(g, u, b); }
   function workerTick(g, u) {
     const b = g.ent.get(u.b); if (!b || b.dead) { u.hp = 0; return; }
@@ -734,6 +817,11 @@
         if (u.tm > 0) { u.tm--; return; }
         if (job === 'plant') {
           if (b.sp >= 12) { u.tm = 60; return; }
+          if (g.rules >= 11) {
+            const i = plantSpot(g, b); if (i < 0) { u.tm = 45; return; }
+            const p = pathTo(g, u, i % N, (i / N) | 0, false); if (p === 0) g.noreach[i] = g.tick + 600; if (p !== 1) { u.tm = 30; return; }
+            u.c = i; u.st = 1; return;
+          }
           const r = BT[b.k].rad; let tx = -1, ty = -1;
           // prefer the grass tile that touches the most trees and saplings (fills gaps, extends woods); only when there is no tree in reach a new wood is started at random
           let bs = 0;
@@ -776,7 +864,7 @@
           const i = u.c;
           if (job === 'plant') { if (g.ter[i] !== GRASS || g.blk[i]) { u.st = 3; u.path = null; return; } }
           else { const ok = job === 'wood' ? g.ter[i] === TREE : job === 'hunt' ? isWood(g, i) : g.ter[i] === (b.mode ? ORE : ROCK); if (!ok) { u.st = 0; u.path = null; return; } }
-          u.st = 2; u.tm = Math.max(8, Math.round(GATHER[job === 'mine' ? (b.mode ? 'ore' : 'stone') : job].ticks / bmult(g, b))); u.path = null;
+          u.st = 2; u.tm = Math.max(8, Math.round(tripOf(g, job === 'mine' ? (b.mode ? 'ore' : 'stone') : job).ticks / bmult(g, b))); u.path = null;
         }
         return;
       }
@@ -784,10 +872,10 @@
         if (--u.tm > 0) return;
         const i = u.c;
         if (job === 'plant') {
-          if (g.ter[i] === GRASS && !g.blk[i]) { g.ter[i] = SAP; g.amt[i] = 0; g.sap.push({ i, t: SAP_TICKS, b: b.id }); b.sp++; g.dirty++; }
+          if (g.ter[i] === GRASS && !g.blk[i]) { g.ter[i] = SAP; g.amt[i] = 0; g.sap.push({ i, t: sapTicks(g), b: b.id }); b.sp++; g.dirty++; }
           u.c = 0; u.st = 3; u.path = null; return;
         }
-        const key = job === 'mine' ? (b.mode ? 'ore' : 'stone') : job, y = GATHER[key].yield;
+        const key = job === 'mine' ? (b.mode ? 'ore' : 'stone') : job, y = tripOf(g, key).yield;
         let take = 0;
         if (job === 'hunt') { take = isWood(g, i) ? y : 0; }
         else if (g.ter[i] === (job === 'wood' ? TREE : (b.mode ? ORE : ROCK))) { take = Math.min(y, g.amt[i]); g.amt[i] -= take; if (g.amt[i] <= 0) { g.ter[i] = GRASS; g.amt[i] = 0; setBlk(g, i); g.dirty++; } }
@@ -1003,7 +1091,8 @@
         if (miners.length < lim(3, 90, 12) && build('miner', want)) return;
       }
     }
-    if (more && secs > 400 && rs[0] > 100 && rs[1] > 100 && rs[2] > 80) { const k = cnt('barracks') <= cnt('archery') ? 'barracks' : 'archery'; if (cnt(k) < 5 && build(k, 0)) return; }
+    const [halls, from] = g.rules >= 11 ? R11.halls : [5, 400];
+    if (more && secs > from && rs[0] > 100 && rs[1] > 100 && rs[2] > 80) { const k = cnt('barracks') <= cnt('archery') ? 'barracks' : 'archery'; if (cnt(k) < halls && build(k, 0)) return; }
     if (rs[0] + rs[1] + rs[2] + rs[3] > 350) {
       if (cnt('archery') < 4 && secs > 400) { if (build('archery', 0)) return; }
       if (cnt('barracks') < 3 && secs > 600 && rs[3] > 60) { if (build('barracks', 0)) return; }
@@ -1082,7 +1171,7 @@
       let k = d.train;
       if (ai.strong && b.k === 'barracks' && ai.heavy < Math.ceil((5 + ai.n) / GSIZE)) k = 'k';
       else if (b.k === 'barracks' && rs[3] >= 90 && rs[1] >= 90) k = 'k';          // ore it cannot use otherwise goes into knights
-      const c = squadCost(k); if (!canAfford(g, c, 1)) continue;
+      const c = squadCost(k, g); if (!canAfford(g, c, 1)) continue;
       pay(g, c, 1, 1); b.todo = 1; b.kq = k; b.q = b.qt = squadTicks(b, k); if (k === 'k') ai.heavy++;
     }
     // defenders: when a guard tower or the town center is hit, the home squads walk to the nearest of your soldiers around it; afterwards they walk home on their own (u.hx)
@@ -1132,6 +1221,14 @@
     for (const u of g.un) { if (u.o !== o || u.hp <= 0 || UT[u.k].civ || (homeOnly && (u.raid || u.df))) continue; sum += figs(u) * POWER[u.k] * (1 + 0.16 * g.rl[o][track(u.k)]); }
     return sum;
   }
+  const squadPower = (g, u) => figs(u) * POWER[u.k] * (1 + 0.16 * g.rl[u.o][track(u.k)]), towerPower = b => (b.k === 'tc' ? 10 : 8) * (1 + 0.1 * (b.lv - 1));
+  // what side o has within r tiles of a place: soldiers, towers, town center, and their fighting value (for the panel, the rules do not use it)
+  function strengthAt(g, o, x, y, r) {
+    const q = { n: 0, towers: 0, tc: false, power: 0 };
+    for (const u of g.un) { if (u.o !== o || u.hp <= 0 || UT[u.k].civ) continue; const dx = u.x - x, dy = u.y - y; if (dx * dx + dy * dy <= r * r) { q.n += figs(u); q.power += squadPower(g, u); } }
+    for (const b of g.bl) if (!b.dead && b.o === o && b.done && BT[b.k].shoot && rectDist(b, x, y) <= r) { if (b.k === 'tc') q.tc = true; else q.towers++; q.power += towerPower(b); }
+    return q;
+  }
   function defencePower(g) {                           // what a wave meets at your place: your soldiers, your towers (about 8 each, they shoot far) and your town center
     let n = 0; for (const b of g.bl) if (!b.dead && b.o === 0 && b.done && b.k === 'tower') n++;
     return armyPower(g, 0) + 8 * n * (1 + 0.1 * (g.tcs[0].lv - 1)) + 10;
@@ -1143,6 +1240,8 @@
     const E = g.tcs[1]; let n = 0; for (const u of g.un) { if (u.o !== 0 || u.hp <= 0 || UT[u.k].civ) continue; const dx = u.x - E.cx, dy = u.y - E.cy; if (dx * dx + dy * dy < 900) n += figs(u); }
     return n >= 10;
   }
+  // a wave that is due and has not left: 'held' = the enemy needs its army at home because yours stands at its village, 'gathering' = it waits for more soldiers; '' = not due yet
+  function waveState(g) { return g.tick < g.ai.nextWave ? '' : g.rules >= 10 && g.ai.n >= 3 && besieged(g) ? 'held' : 'gathering'; }
   function waveReady(g) {
     const ai = g.ai, n = ai.n + 1; if (n < 4 || ai.force) return true;
     if (g.rules >= 10 && besieged(g)) return false;          // its army is needed at home
@@ -1242,7 +1341,7 @@
       if (d.crew) { const alive = b.crew.length; let n = 0; for (const id of b.crew) { const u = g.ent.get(id); if (u && u.hp > 0) n++; } if (n < alive) { b.crew = b.crew.filter(id => { const u = g.ent.get(id); return u && u.hp > 0; }); } if (b.crew.length < crewN(b)) { if (++b.rt >= 450) { b.rt = 0; spawnCrew(g, b); } } else b.rt = 0; }
       if (b.o === 0) {
         if (d.shoot) shootTick(g, b);
-        if (d.train) { trainTick(g, b); if (b.auto && b.todo <= 0) { const k = BT[b.k].train, c = squadCost(k); if (canAfford(g, c)) { pay(g, c, 1); b.todo = 1; b.kq = k; b.q = b.qt = squadTicks(b, k); } } training += b.todo; }
+        if (d.train) { trainTick(g, b); if (b.auto && b.todo <= 0) { const k = BT[b.k].train, c = squadCost(k, g); if (canAfford(g, c) && (!g.sv || spare(g, c))) { pay(g, c, 1); b.todo = 1; b.kq = k; b.q = b.qt = squadTicks(b, k); } } training += b.todo; }
       }
     }
     g.trainingN = training;
@@ -1298,6 +1397,8 @@
         case 'g': return T + 'g' + t36(a.s) + ',' + t36(a.id);
         case 'c': return T + 'c' + t36(a.s);
         case 'n': return T + 'n' + t36(a.x) + ',' + t36(a.y) + ',' + a.ids.map(t36).join(',');
+        case 'h': return T + 'h' + (a.on ? 1 : 0) + ',' + a.ids.map(t36).join(',');
+        case 'w': return T + 'w' + (KC[a.k] || '0');
         case 'k': return T + 'k' + a.f + a.t + ',' + t36(a.n);
         case 'r': return T + 'r' + t36(a.id) + ',' + a.w;
         default: return T + a.a + t36(a.id);
@@ -1334,7 +1435,7 @@
     const m0 = /^CS(\d+)$/.exec(p[0]);
     if (!m0) return { err: 'This does not look like a replay code (it starts with ' + CODE + '., ' + txt.length + ' characters pasted, it begins "' + txt.slice(0, 12) + '").' };
     if (!knows(+m0[1])) return { err: 'This code was recorded with an older or newer version of the game (' + m0[0] + ', this one plays ' + CODE + '). Replays only run in the version they were recorded in.' };
-    if (p.length !== 7) return { err: 'The code is incomplete or has a stray dot: it has ' + p.length + ' parts, it needs 7 (CS7.seed.name.end.difficulty.size.moves). Copy it again with the Copy code button.' };
+    if (p.length !== 7) return { err: 'The code is incomplete or has a stray dot: it has ' + p.length + ' parts, it needs 7 (' + CODE + '.seed.name.end.difficulty.size.moves). Copy it again with the Copy code button.' };
     const seed = parseInt(p[1], 36), end = parseInt(p[3], 36);
     if (!isFinite(seed) || !isFinite(end)) return { err: 'The seed or the end time in the code is not readable.' };
     if (!DIFFICULTY[p[4]]) return { err: 'Unknown difficulty "' + p[4] + '" in the code.' };
@@ -1352,6 +1453,8 @@
       else if ((m = new RegExp('^(' + B + '):n' + I + ',' + I + ',([0-9a-z,]+)$').exec(tok))) ev.push([P(m[1]), { a: 'n', x: P(m[2]), y: P(m[3]), ids: m[4].split(',').map(P) }]);
       else if ((m = new RegExp('^(' + B + '):r(' + B + '),([01])$').exec(tok))) ev.push([P(m[1]), { a: 'r', id: P(m[2]), w: +m[3] }]);
       else if (+m0[1] >= 9 && (m = new RegExp('^(' + B + '):k([0-3])([0-3]),(' + B + ')$').exec(tok))) ev.push([P(m[1]), { a: 'k', f: +m[2], t: +m[3], n: P(m[4]) }]);
+      else if (+m0[1] >= 11 && (m = new RegExp('^(' + B + '):h([01]),([0-9a-z,]+)$').exec(tok))) ev.push([P(m[1]), { a: 'h', ids: m[3].split(',').map(P), on: +m[2] }]);
+      else if (+m0[1] >= 11 && (m = new RegExp('^(' + B + '):w([a-z0])$').exec(tok))) { if (m[2] !== '0' && !CK[m[2]]) return { err: bad(i, tok) }; ev.push([P(m[1]), { a: 'w', k: m[2] === '0' ? '' : CK[m[2]] }]); }
       else if ((m = new RegExp('^(' + B + '):([doteuxz])(' + B + ')$').exec(tok))) ev.push([P(m[1]), { a: m[2], id: P(m[3]) }]);
       else return { err: bad(i, tok) };
     }
@@ -1379,8 +1482,8 @@
   const rankOf = place => place === 1 ? RANKS[0] : place <= 3 ? RANKS[1] : RANKS[2];
   const unitsOf = (g, o) => g.un.filter(u => u.o === o && !UT[u.k].civ);
 
-  const api = { RULES, KNOWN, knows, TRADE, GUARD_R, VERSION, TPS, DT, SIZES, DIFFICULTY, RNAME, GSIZE, figs, GRASS, WATER, ROCK, ORE, TREE, SAP, TREE_WOOD, SCORE, BT, BORDER, UT, START_RES,
-    newGame, tick, act, apply, placeError, resNear, canAfford, moveGroup, scoreParts, score, secs, waveReady, armyPower, defencePower, encodeReplay, decodeReplay, decodeReplayWhy, CODE, newReplay, replayTick, hash, rankOf, RANKS,
+  const api = { RULES, KNOWN, knows, R11, TRADE, GUARD_R, GUARD_SEE, VERSION, TPS, DT, SIZES, DIFFICULTY, RNAME, GSIZE, figs, GRASS, WATER, ROCK, ORE, TREE, SAP, TREE_WOOD, SCORE, BT, BORDER, UT, START_RES,
+    newGame, tick, act, apply, placeError, blockedBy, resNear, workState, strengthAt, waveState, canAfford, moveGroup, scoreParts, score, secs, waveReady, armyPower, defencePower, encodeReplay, decodeReplay, decodeReplayWhy, CODE, newReplay, replayTick, hash, rankOf, RANKS,
     mulberry32, rectDist, unitsOf, rallyOf, astar, nearestFree, addBuilding, addUnit, connected, nearestEnemyBuilding, setBlk,
     MAXLV, WOOD_MIN, RESEARCH, rsCost, RS_DMG, RS_ARM, track, woodMap, isWood, upCost, repairCost, unitTicks, squadTicks, squadCost, slotIds, squadIds, bmult, lvMul, setSlot, reachOf, walkReach, walkMap, carryCap };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Sim = api;

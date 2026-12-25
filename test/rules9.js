@@ -17,7 +17,7 @@ for (const f of frozen) {
   ok(act({ f: 0, t: 3, n: 2 }) === null && g.res[0] === 60 && g.res[3] === 20, '40 timber buy 20 ore'); ok(act({ f: 0, t: 3, n: 4 }) === 'res' && g.res[0] === 60, 'not more than you have');
   for (const a of [{ f: 0, t: 0, n: 1 }, { f: 4, t: 0, n: 1 }, { f: 0, t: 1, n: 0 }, { f: 0, t: 1, n: -3 }, { f: 0, t: 1, n: 0.5 }, { f: 0, t: 1 }]) ok(act(a) === 'none', 'refused: ' + JSON.stringify(a));
   run(g, 60); const code = S.encodeReplay(g, 'A'), rp = S.decodeReplay(code); ok(/:k03,2/.test(code) && rp.events[0][1].n === 2, 'a trade is in the code');
-  ok(S.decodeReplay(code.replace('CS9', 'CS8')) === null, 'a CS8 code cannot hold a trade'); ok(S.decodeReplay(code.replace('CS9', 'CS11')) === null, 'codes of later versions are refused');
+  ok(S.decodeReplay(code.replace('CS9', 'CS8')) === null, 'a CS8 code cannot hold a trade'); ok(S.decodeReplay(code.replace('CS9', 'CS12')) === null, 'codes of later versions are refused');
 }
 // --- squads that stand still help; squads on their way do not; afterwards they walk back. The same for both sides ---
 for (const o of [0, 1]) {
