@@ -20,12 +20,12 @@
   const GRASS = 0, WATER = 1, ROCK = 2, ORE = 3, TREE = 4, SAP = 5;
   const TREE_WOOD = 8, ROCK_STONE = 60, ORE_AMT = 40, SAP_TICKS = 1500, WOOD_MIN = 6, MAXLV = 9;
   const TC_HP = 2500, ROCK_SHORE = 0.42;
-  const TOWER_W = 1, TOWER_H = 2;         // a tall tower: one tile wide, two tall (it was 2 x 2); everything else about it is unchanged
+  const TOWER_W = 1, TOWER_H = 2;         // a tall tower: one tile wide, two tall; everything else is as for any building
 
   // ---- buildings ----
   // cost = [timber, food, stone, ore]; ct = construction ticks; job: what the crew worker does; rad = work radius; R = carrier radius of a storage
   const BT = {
-    tc:       { name: 'Town center', code: 'TC', w: 3, h: 3, hp: TC_HP, cost: [0, 0, 0, 0], rp: [200, 0, 150, 0], up: [20, 0, 20, 0], ct: 0, store: 1, R: 12, crew: 2, shoot: [8, 19, 36],     // range 8 (it was 6.5): archers (range 5.5) must not be able to stand outside it; 19 damage: alone it beats two swordsman squads and keeps about 10% of its HP
+    tc:       { name: 'Town center', code: 'TC', w: 3, h: 3, hp: TC_HP, cost: [0, 0, 0, 0], rp: [200, 0, 150, 0], up: [20, 0, 20, 0], ct: 0, store: 1, R: 12, crew: 2, shoot: [8, 19, 36],     // range 8: archers (range 5.5) must not be able to stand outside it; 19 damage: alone it beats two swordsman squads and keeps about 10% of its HP
                 info: 'All goods are kept here. Two carriers collect from producers within 12 tiles. Shoots enemies within 8 tiles (19 damage). Each upgrade: more damage and faster carriers, and an extra carrier every 2 levels. Lose it and the game is lost.' },
     timber:   { name: 'Timber camp', code: 'T', w: 2, h: 2, hp: 300, cost: [25, 0, 0, 0], up: [10, 0, 5, 0], ct: 240, job: 'wood', prod: TM, rad: 9, cap: 8, crew: 1,
                 info: 'A woodcutter fells trees within 9 tiles (3 timber per trip). Needs trees nearby.' },
@@ -64,12 +64,14 @@
 
   // ---- rng and noise (integer hashing, no trig) ----
   function mulberry32(a) {
-    return function () {
+    const next = function () {
       a |= 0; a = (a + 0x6D2B79F5) | 0;
       let t = Math.imul(a ^ (a >>> 15), 1 | a);
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
+    next.state = () => a | 0;          // where the generator stands, for the state hash
+    return next;
   }
   function hash2(x, y, s) {
     let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 1274126177);
@@ -403,7 +405,7 @@
       const ti = p[u.pi];
       if (bm[ti]) { u.path = null; u.rp = 1; return false; }
       const tx = (ti % N) + 0.5, ty = ((ti / N) | 0) + 0.5, dx = tx - u.x, dy = ty - u.y, d2 = dx * dx + dy * dy;
-      // a node is reached as soon as the unit stands inside its tile (not only at the exact centre): several units pushing each other apart can never all hit the same point, they used to jam there
+      // a node is reached as soon as the unit stands inside its tile (not only at the exact centre): several units pushing each other apart can never all hit the same point
       if (dx > -0.5 && dx < 0.5 && dy > -0.5 && dy < 0.5) { u.pi++; continue; }
       if (d2 <= step * step) { u.x = tx; u.y = ty; step -= Math.sqrt(d2); u.pi++; }
       else { const d = Math.sqrt(d2); u.x += dx / d * step; u.y += dy / d * step; step = 0; }
@@ -556,7 +558,7 @@
     return 'type';
   }
   function trade(g, o, f, t, n) { const r = g.rs[o]; if (r[f] < TRADE.give * n) return false; r[f] -= TRADE.give * n; r[t] += TRADE.get * n; return true; }
-  // coordinates of a move / rally order are clamped to the map and made whole numbers before they are logged: a tap beside the map (zoomed out) used to log e.g. x = -3, which the replay code could not hold ("invalid code")
+  // coordinates of a move / rally order are clamped to the map and made whole numbers before they are logged: a tap beside the map (zoomed out) would log e.g. x = -3, which the replay code cannot hold
   // slot = player slot (SPEC S): single player has only slot 0
   function act(g, a, slot) {
     if ((a.a === 'm' || a.a === 'n' || a.a === 'y') && typeof a.x === 'number' && typeof a.y === 'number' && isFinite(a.x) && isFinite(a.y)) { const c = v => Math.max(0, Math.min(g.N - 1, v | 0)); a = Object.assign({}, a, { x: c(a.x), y: c(a.y) }); }
@@ -670,7 +672,7 @@
       if (ddx * ddx + ddy * ddy < 0.35) { u.dx = -1; u.path = null; if (nextWp(g, u)) return; if (u.raid) raidNext(g, u); return; }
       if (u.pw > g.tick) return;
       if (!u.path || u.rp) { const r = pathTo(g, u, Math.floor(u.dx), Math.floor(u.dy), false); if (r === 0) { u.dx = -1; u.path = null; } if (r !== 1) return; }
-      if (follow(g, u)) { u.path = null; u.dx = -1; u.rp = 0; }          // the end of the path is the destination tile: arrived (it used to stay "on the way" and search again every tick when others had pushed it off the centre)
+      if (follow(g, u)) { u.path = null; u.dx = -1; u.rp = 0; }          // the end of the path is the destination tile: arrived, even when others have pushed it off the centre
       return;
     }
     if (nextWp(g, u)) return;
@@ -890,7 +892,7 @@
     if (g.fx.length < 80) g.fx.push({ x1: b.cx, y1: b.cy, x2: best.x, y2: best.y, t: 7, o: b.o });
   }
   function rallyOf(g, b) { return b.rx >= 0 ? [b.rx, b.ry] : [Math.floor(b.x + b.w / 2), Math.floor(b.y + b.h + 2)]; }
-  // tiles that squads of owner o already hold: their destination, their home spot, or the tile they stand on. New squads at a rally point take a tile of their own (several squads with the same spot used to push each other around for ever)
+  // tiles that squads of owner o already hold: their destination, their home spot, or the tile they stand on. New squads at a rally point take a tile of their own (squads with the same spot would push each other around for ever)
   function claimedTiles(g, o, self) {
     const N = g.N, used = {};
     for (const v of g.un) {
@@ -1045,7 +1047,7 @@
     // upgrades: now and then the least upgraded building of a kind gets its next level
     if (tick >= ai.nextUp && !due) {
       const order = ['timber', 'miner', 'hunter', 'barracks', 'archery', 'store', 'tower', 'tc'], cap = Math.min(MAXLV, 1 + Math.floor(tick / TPS / 150));
-      let pick = null, ps = 1e9;          // the kind that is furthest behind (lowest average level, the order only breaks ties), then its lowest building. It used to be the first kind that had any building below the cap, so only timber camps were ever upgraded
+      let pick = null, ps = 1e9;          // the kind that is furthest behind (lowest average level, the order only breaks ties), then its lowest building.
       order.forEach((k, ki) => { let n = 0, sum = 0, low = null; for (const b of g.bl) if (!b.dead && b.o === 1 && b.done && b.k === k) { n++; sum += b.lv; if (b.lv < cap && (!low || b.lv < low.lv)) low = b; } if (low && sum / n + ki * 0.01 < ps) { ps = sum / n + ki * 0.01; pick = low; } });
       if (pick) { const c = upCost(pick); if (canAfford(g, c, 1)) { pay(g, c, 1, 1); pick.lv++; ai.nextUp = tick + Math.floor(75 * TPS / g.dm); } }
       else ai.nextUp = tick + 30 * TPS;
@@ -1065,7 +1067,7 @@
         if (g.rl[1][w] < cap) { const c = rsCost(w, g.rl[1][w] + 1); if (canAfford(g, c, 1)) { pay(g, c, 1, 1); g.rl[1][w]++; ai.nextRes = tick + Math.floor(60 * TPS / g.dm); } }
       }
     }
-    let prodN = 0; for (const b of g.bl) if (!b.dead && b.o === 1 && b.done && BT[b.k].prod != null) prodN++;          // the army it keeps grows with its economy (it used to stop at 26 + 3 per wave)
+    let prodN = 0; for (const b of g.bl) if (!b.dead && b.o === 1 && b.done && BT[b.k].prod != null) prodN++;          // the army it keeps grows with its economy
     // training and shooting
     for (const b of g.bl) {
       if (b.dead || b.o !== 1 || !b.done) continue;
@@ -1367,11 +1369,22 @@
     tick(g);
     return !g.over && g.tick < r.rp.end;
   }
+  // every part of the state that the next ticks can depend on. Left out: what is only shown (fx, ev, moves, waveLog) and what is worked out
+  // again when needed (ent, occ, blk, the path finder and the wood and walking maps with their keys; wm and wv on a building)
+  const HASHED = ['rules', 'tick', 'over', 'won', 'nid', 'kills', 'bkills', 'lost', 'built', 'trainingN', 'ter', 'amt', 'noreach', 'rs', 'rl', 'slots', 'sdest', 'milN', 'sap', 'base', 'ai', 'un', 'bl'];
+  const CACHED = { wm: 1, wv: 1 };
   function hash(g) {
-    let h = 0; const add = v => { h = (Math.imul(h, 31) + Math.round(v * 1000)) | 0; };
-    add(g.tick); for (let i = 0; i < 4; i++) { add(g.rs[0][i]); add(g.rs[1][i]); } add(g.kills); add(g.bkills); for (let i = 0; i < 2; i++) { add(g.rl[i][0]); add(g.rl[i][1]); }
-    for (const u of g.un) { add(u.x); add(u.y); add(u.hp); add(u.sl); }
-    for (const b of g.bl) if (!b.dead) { add(b.x); add(b.y); add(b.hp); add(b.out); add(b.lv); add(b.todo); add(b.auto); }
+    let h = 0; const add = v => { h = (Math.imul(h, 31) + v) | 0; };
+    const walk = v => {
+      if (typeof v === 'number') add(Math.round(v * 1000));
+      else if (typeof v === 'boolean') add(v ? 1 : 2);
+      else if (typeof v === 'string') for (let i = 0; i < v.length; i++) add(v.charCodeAt(i));
+      else if (!v) add(3);
+      else if (v.length !== undefined) { add(v.length); for (let i = 0; i < v.length; i++) walk(v[i]); }
+      else for (const k in v) if (!CACHED[k] && !(k === 'dead' && !v[k])) walk(v[k]);
+    };
+    for (const k of HASHED) walk(g[k]);
+    add(g.rng.state());
     return h;
   }
 

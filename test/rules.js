@@ -308,7 +308,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   const t = g.bl.find(b => !b.dead && b.o === 1 && b.k === 'barracks'); S.act(g, { a: 'b', k: 'tower', x: 1, y: 1 });
   if (t) { t.hp = 1; for (let i = 0; i < 3; i++) { const r = S.addUnit(g, 0, 's', t.cx + i * 0.3, t.y + t.h + 1); r.raid = 1; r.tg = t.id; } run(g, 10); ok(t.dead, 'AI barracks can be destroyed'); const n0 = g.bl.filter(b => !b.dead && b.o === 1 && b.k === 'barracks').length; run(g, 120); ok(g.bl.filter(b => !b.dead && b.o === 1 && b.k === 'barracks').length > n0, 'the AI rebuilds a lost barracks'); }
 }
-// --- round 4: forester, workers are not hunted, armory ---
+// --- forester, workers are not hunted, armory ---
 {
   // the forester extends and fills existing woods
   const g = S.newGame({ seed: 5 }); rich(g); g.ai.nextWave = 1e9;
@@ -359,7 +359,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   const ga = S.newGame({ seed: 9 }); ga.tcs[0].hp = ga.tcs[0].mhp = 1e9; ga.ai.nextWave = 1e9; run(ga, 1100);
   const aa = ga.bl.find(b => !b.dead && b.o === 1 && b.k === 'armory'); ok(!!aa, 'the enemy builds an armory'); ok(ga.rl[1][0] + ga.rl[1][1] >= 2, 'and researches (levels ' + ga.rl[1].join('/') + ')'); ok(ga.rl[0][0] === 0, 'your levels are yours alone');
 }
-// --- round 5: tower and town center strength, trees, miner mode, flank waves, auto recruiting, town center upgrades ---
+// --- tower and town center strength, trees, miner mode, flank waves, auto recruiting, town center upgrades ---
 {
   const clear = (g, cx, cy, r) => { const N = g.N; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dx = x - cx, dy = y - cy, i = y * N + x; if (dx * dx + dy * dy < r * r && !g.occ[i]) { g.ter[i] = 0; g.amt[i] = 0; g.blk[i] = 0; g.blkM[i] = 0; } } };
   const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, -0.7]];
@@ -470,7 +470,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
     const en = S.addUnit(g, 1, 's', tc.cx + 6, tc.cy); en.dx = -1; const h0 = en.hp; tc.cd = 0; for (let i = 0; i < 8; i++) S.tick(g);
     ok(h0 - en.hp > 19 * 1.79, 'level 9 arrows do 80% more damage (' + (h0 - en.hp).toFixed(1) + ')');
   }
-  // a long game with the round 5 actions (ore miner at placement, auto recruiting, a tower, a town center upgrade, an enemy wave) replays exactly
+  // a long game with the all kinds of actions (ore miner at placement, auto recruiting, a tower, a town center upgrade, an enemy wave) replays exactly
   {
     const g = S.newGame({ seed: 31 });          // no cheats: a replay starts from the normal stock
     for (let i = 0; i < 30 * 330; i++) {
@@ -533,7 +533,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   ok(S.decodeReplay('CS8.zz.bad.1.normal.normal.') !== null, 'decode runs');
   ok(S.decodeReplay('XX9.1.A.1.normal.normal.') === null && S.decodeReplay('CS8.1.A.1.silly.normal.') === null && S.decodeReplay('CS8.1.A.1.normal.normal.1:q5') === null && S.decodeReplay('CS2.1.A.1.normal.normal.') === null && S.decodeReplay('CS8.1.A.1.normal.normal.1:n5,5') === null && S.decodeReplay('CS3.1.A.1.normal.normal.') === null && S.decodeReplay('CS4.1.A.1.normal.normal.') === null && S.decodeReplay('CS8.1.A.1.normal.normal.1:r5,2') === null && S.decodeReplay('CS1.1.A.1.normal.normal.') === null, 'bad codes and codes of the old rules are refused');
 }
-// round 6: guard towers in a ring, home defenders, later first wave
+// guard towers in a ring, home defenders, later first wave
 {
   let okRing = 0, okDef = 0, okEmpty = 0; const rows = [];
   for (const seed of [1, 2, 3, 4, 5, 6]) {
@@ -561,7 +561,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   { const g = S.newGame({ seed: 5, rules: 9 }); g.rs[1] = [9999, 9999, 9999, 9999]; g.ai.nextWave = 1e9; g.ai.n = 2; run(g, 900); ok(g.un.filter(u => u.o === 1 && u.df && u.hp > 0).length === 2, 'exactly two defender squads'); g.ai.nextWave = g.tick + 1; g.ai.force = 1; run(g, 3); ok(g.un.filter(u => u.o === 1 && u.raid).every(u => !u.df), 'defenders are not sent on waves'); }
 }
 
-// round 7: tall towers, a wide ring of guard towers, carriers measured on foot, squads that do not jam, rally point during construction
+// tall towers, a wide ring of guard towers, carriers measured on foot, squads that do not jam, rally point during construction
 {
   ok(S.VERSION === 'rules 10', 'version is rules 10');
   const T = S.BT.tower;
@@ -644,7 +644,7 @@ const done = (g, b) => { while (!b.done) S.tick(g); };
   // the same replay of a game gives the same result with the changed walking rules
   { const mk = () => { const g = S.newGame({ seed: 9, size: 'small' }); rich(g); g.ai.nextWave = 1e9; build(g, 'timber'); build(g, 'barracks'); build(g, 'tower'); run(g, 120); return S.hash(g); }; ok(mk() === mk(), 'deterministic'); }
 }
-  // replay codes (issue #38, round 8): a move beside the map used to log a negative coordinate and the code was "invalid"
+  // replay codes: a move beside the map is clamped, so the code stays valid
   {
     const g = S.newGame({ seed: 3, size: 'small' }), P = g.tcs[0], u = S.addUnit(g, 0, 's', Math.floor(P.cx) + 4, Math.floor(P.cy) + 4); run(g, 1);
     ok(!S.act(g, { a: 'n', ids: [u.id], x: -3, y: 500 }), 'a move to a point beside the map is accepted');

@@ -14,12 +14,12 @@
   const GRASS = 0, WATER = 1, ROCK = 2, ORE = 3, TREE = 4, SAP = 5;
   const TREE_WOOD = 8, ROCK_STONE = 60, ORE_AMT = 40, SAP_TICKS = 1500, WOOD_MIN = 6, MAXLV = 9;
   const TC_HP = 2500, ROCK_SHORE = 0.42;
-  const TOWER_W = 1, TOWER_H = 2;         // a tall tower: one tile wide, two tall (it was 2 x 2); everything else about it is unchanged
+  const TOWER_W = 1, TOWER_H = 2;         // a tall tower: one tile wide, two tall; everything else is as for any building
 
   // ---- buildings ----
   // cost = [timber, food, stone, ore]; ct = construction ticks; job: what the crew worker does; rad = work radius; R = carrier radius of a storage
   const BT = {
-    tc:       { name: 'Town center', code: 'TC', w: 3, h: 3, hp: TC_HP, cost: [0, 0, 0, 0], rp: [200, 0, 150, 0], up: [20, 0, 20, 0], ct: 0, store: 1, R: 12, crew: 2, shoot: [8, 19, 36],     // range 8 (it was 6.5): archers (range 5.5) must not be able to stand outside it; 19 damage: alone it beats two swordsman squads and keeps about 10% of its HP
+    tc:       { name: 'Town center', code: 'TC', w: 3, h: 3, hp: TC_HP, cost: [0, 0, 0, 0], rp: [200, 0, 150, 0], up: [20, 0, 20, 0], ct: 0, store: 1, R: 12, crew: 2, shoot: [8, 19, 36],     // range 8: archers (range 5.5) must not be able to stand outside it; 19 damage: alone it beats two swordsman squads and keeps about 10% of its HP
                 info: 'All goods are kept here. Two carriers collect from producers within 12 tiles. Shoots enemies within 8 tiles (19 damage). Each upgrade: more damage and faster carriers, and an extra carrier every 2 levels. Lose it and the game is lost.' },
     timber:   { name: 'Timber camp', code: 'T', w: 2, h: 2, hp: 300, cost: [25, 0, 0, 0], up: [10, 0, 5, 0], ct: 240, job: 'wood', prod: TM, rad: 9, cap: 8, crew: 1,
                 info: 'A woodcutter fells trees within 9 tiles (3 timber per trip). Needs trees nearby.' },
@@ -397,7 +397,7 @@
       const ti = p[u.pi];
       if (bm[ti]) { u.path = null; u.rp = 1; return false; }
       const tx = (ti % N) + 0.5, ty = ((ti / N) | 0) + 0.5, dx = tx - u.x, dy = ty - u.y, d2 = dx * dx + dy * dy;
-      // a node is reached as soon as the unit stands inside its tile (not only at the exact centre): several units pushing each other apart can never all hit the same point, they used to jam there
+      // a node is reached as soon as the unit stands inside its tile (not only at the exact centre): several units pushing each other apart can never all hit the same point
       if (dx > -0.5 && dx < 0.5 && dy > -0.5 && dy < 0.5) { u.pi++; continue; }
       if (d2 <= step * step) { u.x = tx; u.y = ty; step -= Math.sqrt(d2); u.pi++; }
       else { const d = Math.sqrt(d2); u.x += dx / d * step; u.y += dy / d * step; step = 0; }
@@ -543,7 +543,7 @@
     }
     return 'type';
   }
-  // coordinates of a move / rally order are clamped to the map and made whole numbers before they are logged: a tap beside the map (zoomed out) used to log e.g. x = -3, which the replay code could not hold ("invalid code")
+  // coordinates of a move / rally order are clamped to the map and made whole numbers before they are logged: a tap beside the map (zoomed out) would log e.g. x = -3, which the replay code cannot hold
   function act(g, a) {
     if ((a.a === 'm' || a.a === 'n' || a.a === 'y') && typeof a.x === 'number' && typeof a.y === 'number' && isFinite(a.x) && isFinite(a.y)) { const c = v => Math.max(0, Math.min(g.N - 1, v | 0)); a = Object.assign({}, a, { x: c(a.x), y: c(a.y) }); }
     const e = apply(g, a); if (!e) g.moves.push([g.tick, a]); return e;
@@ -656,7 +656,7 @@
       if (ddx * ddx + ddy * ddy < 0.35) { u.dx = -1; u.path = null; if (nextWp(g, u)) return; if (u.raid) raidNext(g, u); return; }
       if (u.pw > g.tick) return;
       if (!u.path || u.rp) { const r = pathTo(g, u, Math.floor(u.dx), Math.floor(u.dy), false); if (r === 0) { u.dx = -1; u.path = null; } if (r !== 1) return; }
-      if (follow(g, u)) { u.path = null; u.dx = -1; u.rp = 0; }          // the end of the path is the destination tile: arrived (it used to stay "on the way" and search again every tick when others had pushed it off the centre)
+      if (follow(g, u)) { u.path = null; u.dx = -1; u.rp = 0; }          // the end of the path is the destination tile: arrived, even when others have pushed it off the centre
       return;
     }
     if (nextWp(g, u)) return;
@@ -854,7 +854,7 @@
     if (g.fx.length < 80) g.fx.push({ x1: b.cx, y1: b.cy, x2: best.x, y2: best.y, t: 7, o: b.o });
   }
   function rallyOf(g, b) { return b.rx >= 0 ? [b.rx, b.ry] : [Math.floor(b.x + b.w / 2), Math.floor(b.y + b.h + 2)]; }
-  // tiles that squads of owner o already hold: their destination, their home spot, or the tile they stand on. New squads at a rally point take a tile of their own (several squads with the same spot used to push each other around for ever)
+  // tiles that squads of owner o already hold: their destination, their home spot, or the tile they stand on. New squads at a rally point take a tile of their own (squads with the same spot would push each other around for ever)
   function claimedTiles(g, o, self) {
     const N = g.N, used = {};
     for (const v of g.un) {

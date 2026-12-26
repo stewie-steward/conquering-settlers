@@ -521,7 +521,7 @@
     }
     return row;
   }
-  // The panel is rebuilt whenever something in it changes (a stock, a price turning affordable, hit points). A rebuild used to throw the scroll position of the button rows away (only the Build row kept it), so the actions list jumped back to the start while you were scrolling it.
+  // The panel is rebuilt whenever something in it changes (a stock, a price turning affordable, hit points). A plain rebuild would throw the scroll position of the button rows away and jump the list back to the start while you are scrolling it.
   // Now every row keeps its scroll position while the same panel stays open (same building, same squad, same Build bar), and a changed panel is not rebuilt while a finger is on it or it is still scrolling.
   let panelPid = '', panelTouch = 0, panelScrollAt = 0;
   panel.addEventListener('touchstart', () => { panelTouch++; }, { passive: true });
