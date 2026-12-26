@@ -147,7 +147,7 @@
   <div id="rbar"><button id="rPlay">&#10074;&#10074;</button><button class="sp on" data-s="1">1x</button><button class="sp" data-s="2">2x</button><button class="sp" data-s="4">4x</button><span class="tmr" id="rTime"></span><button id="rExit">Exit</button></div>
 </div>
 <div id="msg"><h1>Loading…</h1><p id="msgP"></p></div>
-<script src="ui.js?10"></script>
+<script src="ui.js?11"></script>
 <script src="audio.js?10"></script>
 <script src="sounds.js?10"></script>
 <script src="sim.js?10"></script>
@@ -969,6 +969,7 @@ t.textContent = ids.length ? (one ? 'Tap the map to send it, a number to put it 
   g = S.newGame({ difficulty, size: mapSize });
   centerOn(g.tcs[0].cx, g.tcs[0].cy); renderPanel(true);
   GameUI.init({
+    assetSheet: true,
     sound: { test: lv => GameAudio.test('horn', lv) }, onSaved: () => drawMute(),
     video: { label: 'Theme', def: 'future', hint: 'Future samurai: neon-lit Japan at twilight. Samurai: feudal Japan in autumn light. Medieval landscape: forests, cliffs and weather. Retro: flat drawings.', styles: Object.keys(STYLES).map(k => ({ v: k, l: STYLES[k] })), get: () => theme, set: setTheme },
     calm: true,
