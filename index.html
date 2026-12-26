@@ -38,6 +38,8 @@
   #alarm svg { width:34px; height:34px; display:block; margin:auto; }
   @keyframes alarm { 50% { box-shadow:0 0 4px #ff4040; background:rgba(190,28,36,.95); } }
   @media (prefers-reduced-motion:reduce) { #alarm { animation:none; } }
+  #alarm.calm { animation:none; }
+  .btn .up { width:22px; height:22px; object-fit:contain; vertical-align:-6px; margin-right:4px; }
   #toast { position:absolute; left:0; right:0; top:6px; text-align:center; pointer-events:none; display:flex; flex-direction:column; align-items:center; gap:4px; }
   #toast div { background:rgba(var(--gu-bg2-rgb,2,12,16),.85); border:1px solid rgba(255,255,255,.2); border-radius:14px; padding:4px 12px; font-size:13px; font-weight:600; max-width:90%; }
   #toast div.bad { border-color:#ef4444; color:#fca5a5; }
@@ -53,7 +55,7 @@
   .btn { background:var(--panel); border:2px solid transparent; color:var(--text); border-radius:10px; padding:4px 8px; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; font:inherit; cursor:pointer; text-align:left; flex:none; min-width:78px; min-height:46px; }
   .btn b { font-size:13px; white-space:nowrap; }
   .btn .c { font-weight:700; font-size:12px; white-space:nowrap; }
-  .btn small { color:var(--muted); font-size:10px; line-height:1.1; margin-top:1px; white-space:nowrap; }
+  .btn small { color:var(--muted); font-size:11px; line-height:1.1; margin-top:1px; white-space:nowrap; }
   .btn.poor { opacity:.45; }
   .btn.act { border-color:var(--gold); }
   .btn.red { color:#fca5a5; }
@@ -152,25 +154,29 @@
 <script src="paint.js"></script>
 <script src="frames.js"></script>
 <script src="figures.js?10"></script>
-<script src="painted.js?10"></script>
+<script src="painted.js?11"></script>
 <script>
 (function () {
   const S = Sim, BT = S.BT, UT = S.UT;
   const BLUE = '#3b82f6', RED = '#ef4444';
   const RCOL = ['#a16a2c', '#d9534f', '#9aa3ad', '#e0a526'];
-  const cv = document.getElementById('c'), ctx = cv.getContext('2d'), mini = document.getElementById('mini'), mctx = mini.getContext('2d');
+  const cv = document.getElementById('c'), mini = document.getElementById('mini'), mctx = mini.getContext('2d');
+  let ctx = cv.getContext('2d');          // the asset sheet draws into its own canvas for a moment
   const panel = document.getElementById('panel'), wrap = document.getElementById('wrap');
   let T = innerWidth < 700 ? 26 : 32, CW = 0, CH = 0, dpr = 1;
+  // ?demo = asset sheet, ?demo=scene = one frozen moment (demo.js); in both nothing is saved
+  const QUERY = (() => { try { return new URLSearchParams(location.search); } catch (e) { return null; } })(), DEMO = QUERY ? QUERY.get('demo') : null;
+  let offscreen = false, afterResize = null;
   // Art style (render only): painted (default), the two samurai looks of the same painted renderer, or classic (flat drawings).
   const STYLES = { future: 'Future samurai', samurai: 'Samurai', painted: 'Medieval landscape', classic: 'Retro' };
-  let theme = (() => { try { const v = localStorage.getItem('settlers-theme'); return STYLES[v] ? v : 'future'; } catch (e) { return 'future'; } })();
+  let theme = (() => { try { const v = DEMO === null ? localStorage.getItem('settlers-theme') : QUERY.get('theme'); return STYLES[v] ? v : 'future'; } catch (e) { return 'future'; } })();
   let painted = false;               // set per frame: a painted look is chosen and its pictures are there
   if (Painted.has(theme)) Painted.load(theme);
   document.body.dataset.art = theme;
-  function setTheme(v) { theme = STYLES[v] ? v : 'future'; document.body.dataset.art = theme; try { localStorage.setItem('settlers-theme', theme); } catch (e) {} if (Painted.has(theme)) Painted.load(theme); if (g) draw(); }
+  function setTheme(v) { theme = STYLES[v] ? v : 'future'; document.body.dataset.art = theme; try { if (DEMO === null) localStorage.setItem('settlers-theme', theme); } catch (e) {} if (Painted.has(theme)) Painted.load(theme); if (g) draw(); }
   const view = () => ({ T, sx, sy, dpr, BT, hash });
   const cam = { x: 20, y: 20 };
-  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (DEMO === null) localStorage.setItem(k, v); } catch (e) { return null; } };
   const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const hash = n => { let x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); x ^= x >>> 16; return (x >>> 0) / 4294967296; };
@@ -180,6 +186,7 @@
     const r = wrap.getBoundingClientRect(); dpr = Math.min(2, GameUI.dpr());
     CW = Math.max(50, Math.floor(r.width)); CH = Math.max(50, Math.floor(r.height));
     cv.width = CW * dpr; cv.height = CH * dpr; clampCam();
+    if (afterResize) afterResize();
   }
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 200));
@@ -273,7 +280,7 @@
   // ---------- save and resume (a game is its seed plus your moves, so it is replayed up to the saved tick) ----------
   let savedAt = 0, noSave = false; // set while save data is being deleted, so the reload that follows does not write it again
   function saveGame() {
-    if (noSave || !g || rep || g.over || g.tick < 90) return;
+    if (DEMO !== null || noSave || !g || rep || g.over || g.tick < 90) return;
     store('settlers-save', JSON.stringify({ v: 'rules ' + rulesOf(g), seed: g.seed, difficulty: g.difficulty, size: g.size, name: pname, tick: g.tick, moves: g.moves }));
   }
   function clearSave() { try { localStorage.removeItem('settlers-save'); } catch (e) {} }
@@ -506,7 +513,7 @@
     }
     return row;
   }
-  // The panel is rebuilt whenever something in it changes (a stock, a price turning affordable, hit points). A rebuild used to throw the scroll position of the button rows away (only the Build row kept it), so the actions list jumped back to the start while you were scrolling it.
+  // The panel is rebuilt whenever something in it changes (a stock, a price turning affordable, hit points). A plain rebuild would throw the scroll position of the button rows away and jump the list back to the start while you are scrolling it.
   // Now every row keeps its scroll position while the same panel stays open (same building, same squad, same Build bar), and a changed panel is not rebuilt while a finger is on it or it is still scrolling.
   let panelPid = '', panelTouch = 0, panelScrollAt = 0;
   panel.addEventListener('touchstart', () => { panelTouch++; }, { passive: true });
@@ -591,7 +598,7 @@
       const uk = d.train, c = scale(UT[uk].cost, S.GSIZE);
       if (!b.done) {}          // nothing to recruit yet, but the rally point can be set while it is being built
       else if (b.todo > 0) row.appendChild(btn('<b>Cancel recruiting</b><span class="c">back: ' + costHtml(scale(UT[b.kq].cost, S.GSIZE), false) + '</span>', 'red', () => doAct({ a: 'x', id: b.id })));
-      else row.appendChild(btn('<b>' + (uk === 's' ? 'Soldiers' : 'Archers') + '</b><span class="c">' + costHtml(c) + '</span>', S.canAfford(g, c) ? 'go' : 'poor', () => doAct({ a: 't', id: b.id })));
+      else row.appendChild(btn('<b>' + (Painted.has(theme) ? '<img class="up" alt="" src="assets/' + theme + '/u' + uk + '_p.webp">' : '') + (uk === 's' ? 'Soldiers' : 'Archers') + '</b><span class="c">' + costHtml(c) + '</span>', S.canAfford(g, c) ? 'go' : 'poor', () => doAct({ a: 't', id: b.id })));
       if (b.done) row.appendChild(btn('<b>Auto: ' + (b.auto ? 'on' : 'off') + '</b><small>' + (b.auto ? 'recruits again and again' : 'tap to turn on') + '</small>', b.auto ? 'act' : '', () => doAct({ a: 'z', id: b.id })));
       row.appendChild(btn('<b>' + (rallyFor === b.id ? 'Cancel rally' : 'Rally point') + '</b><small>where new soldiers go</small>', rallyFor === b.id ? 'act' : '', () => { rallyFor = rallyFor === b.id ? null : b.id; renderPanel(true); }));
     }
@@ -700,7 +707,7 @@ t.textContent = ids.length ? (one ? 'Tap the map to send it, a number to put it 
     ctx.fillStyle = c[0]; ctx.fillRect(px + 1, py + 1, w - 2, h - 2);
     { ctx.fillStyle = c[1]; ctx.beginPath(); ctx.moveTo(px - 1, py + h * 0.42); ctx.lineTo(px + w / 2, py + 1); ctx.lineTo(px + w + 1, py + h * 0.42); ctx.closePath(); ctx.fill(); }
     ctx.fillStyle = team; ctx.fillRect(px + w - T * 0.34, py + 1, T * 0.12, T * 0.55); ctx.fillRect(px + w - T * 0.34, py + 1, T * 0.3, T * 0.2);
-    ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.font = 'bold ' + Math.max(9, Math.round(T * (b.w >= 3 ? 0.5 : 0.4))) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.font = 'bold ' + Math.max(11, Math.round(T * (b.w >= 3 ? 0.5 : 0.4))) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(BT[b.k].code, px + w / 2, py + h * 0.68);
     ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 1; ctx.strokeRect(px + 0.5, py + 0.5, w - 1, h - 1);
     }
@@ -711,16 +718,16 @@ t.textContent = ids.length ? (one ? 'Tap the map to send it, a number to put it 
     else if (b.hp < b.mhp) { const by = (painted ? sy(Painted.topOf(b)) : py) - 7; ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(px, by, w, 5); ctx.fillStyle = b.hp / b.mhp > 0.4 ? '#4ade80' : '#f87171'; ctx.fillRect(px, by, w * b.hp / b.mhp, 5); }
     if (b.done && BT[b.k].prod != null && b.o === 0) {         // small stock pile
       const cap = BT[b.k].cap; for (let i = 0; i < Math.min(b.out, cap); i++) { ctx.fillStyle = RCOL[b.ot]; ctx.fillRect(px + 2 + i * Math.min(T * 0.22, (w - 4) / cap), py + h - T * 0.2, Math.min(T * 0.18, (w - 4) / cap - 1), T * 0.16); }
-      if (b.out >= cap) { ctx.fillStyle = '#fbbf24'; ctx.font = 'bold ' + Math.round(T * 0.3) + 'px system-ui'; ctx.fillText('FULL', px + w / 2, py + h + T * 0.32); }
+      if (b.out >= cap) { ctx.fillStyle = '#fbbf24'; ctx.font = 'bold ' + Math.max(11, Math.round(T * 0.3)) + 'px system-ui'; ctx.fillText('FULL', px + w / 2, py + h + T * 0.32); }
     }
-    if (b.done && b.o === 0 && BT[b.k].train && b.todo > 0) { ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.round(T * 0.3) + 'px system-ui'; ctx.fillText('squad ' + Math.round((1 - b.q / b.qt) * 100) + '%', px + w / 2, py + h + T * 0.32); }
+    if (b.done && b.o === 0 && BT[b.k].train && b.todo > 0) { ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.max(11, Math.round(T * 0.3)) + 'px system-ui'; ctx.fillText('squad ' + Math.round((1 - b.q / b.qt) * 100) + '%', px + w / 2, py + h + T * 0.32); }
     if (b.k === 'miner') {         // what the miner digs, seen from above: a grey disc with a rock (stone) or a gold disc with nuggets (ore)
       const mx = px + w / 2, my = py + h * 0.33, mr = Math.max(9, T * 0.4), ore = !!b.mode;
       ctx.fillStyle = ore ? '#e0a526' : '#8b95a1'; ctx.beginPath(); ctx.arc(mx, my, mr, 0, 6.3); ctx.fill(); ctx.strokeStyle = '#10151c'; ctx.lineWidth = 2; ctx.stroke();
       if (!ore) { ctx.fillStyle = '#eef1f5'; ctx.beginPath(); ctx.moveTo(mx - mr * 0.6, my + mr * 0.45); ctx.lineTo(mx - mr * 0.4, my - mr * 0.25); ctx.lineTo(mx + mr * 0.05, my - mr * 0.6); ctx.lineTo(mx + mr * 0.6, my - mr * 0.1); ctx.lineTo(mx + mr * 0.5, my + mr * 0.45); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#5b6470'; ctx.beginPath(); ctx.moveTo(mx + mr * 0.05, my - mr * 0.6); ctx.lineTo(mx + mr * 0.6, my - mr * 0.1); ctx.lineTo(mx + mr * 0.5, my + mr * 0.45); ctx.lineTo(mx + mr * 0.1, my + mr * 0.05); ctx.closePath(); ctx.fill(); }
       else { ctx.fillStyle = '#fff6c9'; for (const q of [[-0.34, 0.2, 0.3], [0.32, 0.3, 0.26], [0, -0.3, 0.32]]) { ctx.beginPath(); ctx.moveTo(mx + q[0] * mr, my + (q[1] - q[2]) * mr); ctx.lineTo(mx + (q[0] + q[2]) * mr, my + q[1] * mr); ctx.lineTo(mx + q[0] * mr, my + (q[1] + q[2]) * mr); ctx.lineTo(mx + (q[0] - q[2]) * mr, my + q[1] * mr); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#7a5410'; ctx.lineWidth = 1; ctx.stroke(); } }
     }
-    if (b.done && b.lv > 1) { const py = (painted ? sy(Painted.topOf(b)) + T * 0.05 : sy(b.y)); ctx.fillStyle = 'rgba(8,12,18,.85)'; ctx.beginPath(); ctx.arc(px + T * 0.3, py + T * 0.3, T * 0.27, 0, 6.3); ctx.fill(); ctx.fillStyle = '#fbbf24'; ctx.font = 'bold ' + Math.round(T * 0.32) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(b.lv, px + T * 0.3, py + T * 0.32); }
+    if (b.done && b.lv > 1) { const py = (painted ? sy(Painted.topOf(b)) + T * 0.05 : sy(b.y)); ctx.fillStyle = 'rgba(8,12,18,.85)'; ctx.beginPath(); ctx.arc(px + T * 0.3, py + T * 0.3, T * 0.27, 0, 6.3); ctx.fill(); ctx.fillStyle = '#fbbf24'; ctx.font = 'bold ' + Math.max(11, Math.round(T * 0.32)) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(b.lv, px + T * 0.3, py + T * 0.32); }
   }
   // squads: one figure per fifth of the hit points, kept in a formation (fewer figures stand closer together)
   const FORM = [null, [[0, 0]], [[-0.3, 0], [0.3, 0]], [[0, -0.32], [-0.34, 0.24], [0.34, 0.24]], [[-0.3, -0.26], [0.3, -0.26], [-0.3, 0.26], [0.3, 0.26]], [[0, 0], [-0.42, -0.34], [0.42, -0.34], [-0.42, 0.34], [0.42, 0.34]]];
@@ -740,7 +747,7 @@ t.textContent = ids.length ? (one ? 'Tap the map to send it, a number to put it 
     else if (u.o === 0 && u.sl) { ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(cx, cy + T * 0.08, T * 0.7, T * 0.52, 0, 0, 6.3); ctx.stroke(); }
     const ord = f.map((q, i) => [q[1], q[0], i]).sort((a, b) => a[0] - b[0]);
     for (const [fy, fx, i] of ord) drawFigure(u, cx + fx * sp * 0.78, cy + fy * sp * 0.78, r, col, i);
-    if (u.o === 0 && u.sl && T >= 12) { ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.max(9, Math.round(T * 0.34)) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineWidth = 3; ctx.strokeText(u.sl, cx, cy - T * 0.78); ctx.fillText(u.sl, cx, cy - T * 0.78); }
+    if (u.o === 0 && u.sl && T >= 12) { ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.max(11, Math.round(T * 0.34)) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineWidth = 3; ctx.strokeText(u.sl, cx, cy - T * 0.78); ctx.fillText(u.sl, cx, cy - T * 0.78); }
     if (u.hp < u.mhp) { const w = T * 0.9; ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(cx - w / 2, cy + T * 0.62, w, 3.5); ctx.fillStyle = u.hp / u.mhp > 0.4 ? '#4ade80' : '#f87171'; ctx.fillRect(cx - w / 2, cy + T * 0.62, w * u.hp / u.mhp, 3.5); }
   }
   function drawUnit(u, selected) {
@@ -763,7 +770,7 @@ t.textContent = ids.length ? (one ? 'Tap the map to send it, a number to put it 
       if (u.k === 'w' && u.c > 0 && u.st === 3) { ctx.fillStyle = RCOL[u.ct]; ctx.fillRect(x + r * 0.2, y - r * 1.2, r * 0.8, r * 0.6); }
     }
     }
-    if (!civ && u.o === 0 && u.sl && T >= 14) { ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.max(8, Math.round(T * 0.3)) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 2.5; ctx.strokeText(u.sl, x, y - r * 1.55); ctx.fillText(u.sl, x, y - r * 1.55); }
+    if (!civ && u.o === 0 && u.sl && T >= 14) { ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.max(11, Math.round(T * 0.3)) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 2.5; ctx.strokeText(u.sl, x, y - r * 1.55); ctx.fillText(u.sl, x, y - r * 1.55); }
     if (!civ && u.hp < u.mhp) { ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(x - r, y - r - 6, r * 2, 3); ctx.fillStyle = '#4ade80'; ctx.fillRect(x - r, y - r - 6, r * 2 * u.hp / u.mhp, 3); }
   }
   function draw() {
@@ -800,7 +807,7 @@ t.textContent = ids.length ? (one ? 'Tap the map to send it, a number to put it 
     if (mark && mark.t > 0) { const px = sx(mark.x), py = sy(mark.y), k = 1 - mark.t / 1.2; ctx.strokeStyle = 'rgba(251,191,36,' + (1 - k) + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, T * (0.3 + k * 0.7), 0, 6.3); ctx.stroke(); }
     if (mode && mode.x != null) drawBuilding({ k: mode.k, o: 0, x: mode.x, y: mode.y, w: BT[mode.k].w, h: BT[mode.k].h, cx: 0, cy: 0, done: true, hp: 1, mhp: 1, out: 0, ot: 0, tot: 1, ct: 0, lv: 1, todo: 0, mode: mode.m }, true, !mode.err);
     if (g.tick < 40 && !rep) { /* intro: nothing */ }
-    drawMini();
+    if (!offscreen) drawMini();
   }
 
   // ---------- minimap ----------
@@ -854,7 +861,7 @@ t.textContent = ids.length ? (one ? 'Tap the map to send it, a number to put it 
     if (b && !alarmOn) { play('alarm'); if (!rep) { flash((b.k === 'tc' ? 'Your town center' : 'Your ' + BT[b.k].name.toLowerCase()) + ' is under attack', 3, 'bad'); if (fast > 1) setSpeed(1); } }
     alarmOn = !!b;
     const x = b ? sx(b.cx) : 0, y = b ? sy(b.cy) : 0, out = b && (x < 10 || y < 10 || x > CW - 10 || y > CH - 10);
-    alarmEl.style.display = out ? 'block' : 'none'; if (!out) return;
+    alarmEl.classList.toggle('calm', GameUI.calm()); alarmEl.style.display = out ? 'block' : 'none'; if (!out) return;
     const px = Math.max(6, Math.min(CW - 58, x - 26)); let py = Math.max(40, Math.min(CH - 58, y - 26)), qx = px;
     const M = mini.offsetWidth + 12, Z = document.getElementById('zoom'), zw = Z.offsetWidth + 12, zh = Z.offsetHeight + 12;          // not under the small map, not under the buttons
     if (px < M && py > CH - M - 58) { if (y > CH) qx = Math.min(M, CW - zw - 58); else py = Math.max(6, CH - M - 58); }
@@ -934,12 +941,37 @@ t.textContent = ids.length ? (one ? 'Tap the map to send it, a number to put it 
   window.__game = () => g; window.__draw = draw; window.__step = ms => advance(ms / 1000); window.__sim = S; window.__cam = cam; window.__tap = (x, y) => { const r = cv.getBoundingClientRect(); tap(r.left + x, r.top + y); };
   window.__act = a => { const e = S.act(g, a); renderPanel(true); return e; }; window.__ui = () => ({ sel, mode, T, CW, CH, paused });
 
+  // ---------- asset sheet and demo scene ----------
+  function startDemo() {
+    g = S.newGame({ seed: 1 });
+    const renderOn = (canvas, state, t, w, h, x, y) => {
+      const keep = [ctx, g, T, CW, CH, cam.x, cam.y];
+      dpr = Math.min(2, GameUI.dpr()); g = state; T = t; CW = Math.round(w); CH = Math.round(h); cam.x = x; cam.y = y; offscreen = true;
+      if (canvas.width !== CW * dpr || canvas.height !== CH * dpr) { canvas.width = CW * dpr; canvas.height = CH * dpr; canvas.style.width = CW + 'px'; canvas.style.height = CH + 'px'; }
+      ctx = canvas.getContext('2d');
+      try { draw(); } finally { [ctx, g, T, CW, CH, cam.x, cam.y] = keep; offscreen = false; }
+    };
+    let size = '';
+    const api = {
+      theme: () => theme, setTheme, themes: () => Object.keys(STYLES).map(k => [k, STYLES[k]]), tile: () => T,
+      names: Painted.NAMES, isPainted: t => Painted.has(t), loaded: t => !Painted.has(t) || Painted.loaded(t),
+      icons: () => S.RNAME.map((n, i) => [n, sign(i, 20)]).concat([['Menu', document.getElementById('gear').innerHTML], ['Under attack', '<span style="display:inline-block;width:24px;vertical-align:middle">' + alarmEl.innerHTML + '</span>']]),
+      renderOn, frame: () => { renderPanel(false); hud(); draw(); },
+      show: (state, x, y) => { g = state; size = CW + 'x' + CH; fresh(); centerOn(x, y); renderPanel(true); },
+      onResize: f => { afterResize = () => { if (size !== CW + 'x' + CH) f(); }; }
+    };
+    drawMute();
+    const s = document.createElement('script'); s.src = 'demo.js?1'; s.onload = () => Demo.run(api, DEMO); document.body.appendChild(s);
+  }
+
   // ---------- start ----------
+  if (DEMO !== null) { startDemo(); return; }
   g = S.newGame({ difficulty, size: mapSize });
   centerOn(g.tcs[0].cx, g.tcs[0].cy); renderPanel(true);
   GameUI.init({
     sound: { test: lv => GameAudio.test('horn', lv) }, onSaved: () => drawMute(),
     video: { label: 'Theme', def: 'future', hint: 'Future samurai: neon-lit Japan at twilight. Samurai: feudal Japan in autumn light. Medieval landscape: forests, cliffs and weather. Retro: flat drawings.', styles: Object.keys(STYLES).map(k => ({ v: k, l: STYLES[k] })), get: () => theme, set: setTheme },
+    calm: true,
     title: 'Conquering Settlers', version: S.VERSION + ' \u00b7 conquering settlers', keyPrefix: 'settlers-',
     replayHint: 'Paste a replay code (' + S.CODE + '.\u2026)', quitKeepsGame: true, onQuit: saveGame, beforeWipe: () => { noSave = true; clearSave(); },
     restartHint: 'Reloads the app, keeps your progress',

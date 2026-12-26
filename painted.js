@@ -50,6 +50,8 @@
     TH = THEMES[k] || THEMES.painted;
     if (!loaded.has(TH.dir)) { loaded.add(TH.dir); P.load('assets/', names.map(n => TH.dir + n)); F.load('assets/', TH.dir.slice(0, -1)); }
   }
+  // every picture and strip of a look has arrived (asset sheet and demo scene wait for this)
+  const loadedAll = k => { load(k); return names.every(n => img(n)) && Object.keys((root.FRAMES || {})[TH.dir.slice(0, -1)] || {}).every(n => F.has(TH.dir.slice(0, -1), n)); };
   const ready = k => { load(k); return TEX.every(t => img('g_' + t)) && !!(img('oak') && img('crag1') && img('tc_p') && img('uw_p')); };
 
   // a picture scaled once to the size it is drawn at (sharper and much cheaper than scaling every frame)
@@ -537,5 +539,5 @@ const x = sx(b.x) + b.w * T / 2, D = dims(b), y = sy(b.y) + (b.h - D.foot) * T, 
       }
     } else drones.length = 0;
   }
-  root.Painted = { has, load, ready, topOf, terrain, scene, building, figure, mark, shots, effects, weather };
+  root.Painted = { NAMES: names, loaded: loadedAll, has, load, ready, topOf, terrain, scene, building, figure, mark, shots, effects, weather };
 })(window);
